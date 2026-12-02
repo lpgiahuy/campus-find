@@ -19,7 +19,6 @@ class User(Base):
     full_name = Column(String(150), nullable=False)
     role = Column(String(10), nullable=False, server_default='USER')
     contact_phone = Column(String(25))
-    allow_contact_sharing = Column(Boolean, nullable=False, server_default=text('false'))
     is_active = Column(Boolean, nullable=False, server_default=text('true'))
     created_at = timestamp()
     updated_at = timestamp()

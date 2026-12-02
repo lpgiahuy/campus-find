@@ -14,7 +14,6 @@ class UserRead(BaseSchema):
     full_name: str
     role: UserRole
     contact_phone: str | None = None
-    allow_contact_sharing: bool
     is_active: bool
     created_at: datetime
     updated_at: datetime
@@ -27,7 +26,6 @@ class UserStatusUpdate(BaseSchema):
 class UserProfileUpdate(BaseSchema):
     full_name: str | None = Field(default=None, min_length=1, max_length=150)
     contact_phone: str | None = Field(default=None, max_length=25)
-    allow_contact_sharing: bool | None = None
 
     @field_validator("full_name")
     @classmethod

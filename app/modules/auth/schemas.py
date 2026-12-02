@@ -53,6 +53,5 @@ class UserRead(BaseSchema):
     full_name: str
     role: UserRole = Field(examples=["USER"])
     contact_phone: Optional[str]
-    allow_contact_sharing: bool
     is_active: bool
     created_at: datetime

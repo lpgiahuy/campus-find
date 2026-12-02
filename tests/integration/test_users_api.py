@@ -37,7 +37,6 @@ def make_user(
         role=role,
         is_active=is_active,
         contact_phone="0901234567",
-        allow_contact_sharing=False,
         created_at=now,
         updated_at=now,
     )
@@ -186,3 +185,17 @@ async def test_update_my_profile_name_with_digits(client_user, mock_user_service
     response = await ac.patch("/api/v1/users/me", json={"full_name": "Admin 1"})
     assert response.status_code == 200
     assert response.json()["data"]["full_name"] == "Admin 1"
+
+
+async def test_allow_contact_sharing_removed(client_user, mock_user_service):
+    ac, user = client_user
+    mock_user_service.update_profile.return_value = make_user(user_id=user.id)
+
+    # Client cũ còn gửi field này: bị bỏ qua, không lỗi, không tới service.
+    response = await ac.patch(
+        "/api/v1/users/me", json={"allow_contact_sharing": True}
+    )
+    assert response.status_code == 200
+    assert "allow_contact_sharing" not in response.json()["data"]
+    sent = mock_user_service.update_profile.await_args.args[-1]
+    assert "allow_contact_sharing" not in sent.model_dump()
