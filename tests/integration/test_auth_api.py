@@ -17,6 +17,14 @@ VALID_REGISTER = {
 }
 
 
+@pytest.mark.parametrize("full_name", ["   ", "<script>alert(1)</script>", "Admin‮user"])
+async def test_register_rejects_unsafe_full_name(client: AsyncClient, full_name: str):
+    response = await client.post(
+        "/api/v1/auth/register", json={**VALID_REGISTER, "full_name": full_name}
+    )
+    assert response.status_code == 422
+
+
 def make_user(role: str) -> User:
     return User(id=uuid.uuid4(), email="u@example.com", full_name="U", role=role, is_active=True)
 

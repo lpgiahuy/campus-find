@@ -5,7 +5,7 @@ import pytest
 from app.shared.utils import (
     escape_like_term,
     normalize_vietnamese_text,
-    validate_vietnamese_name,
+    validate_full_name,
     validate_vietnamese_title,
 )
 
@@ -43,26 +43,46 @@ def test_escape_like_term():
         "Lê-Phạm Gia Huy",
         "Đỗ Hoàng O'Connor",
         "Vũ Đình Đạt",
+        "Nguyễn Văn A123",
+        "Admin 1",
+        "User 2",
+        "José Müller",
+        "A",
+        "Hoàng @#$",
+        "Nguyễn_Văn",
+        "---",
+        "李小龍",
     ],
 )
-def test_validate_vietnamese_name_valid(name: str):
-    assert validate_vietnamese_name(name) == name
+def test_validate_full_name_valid(name: str):
+    assert validate_full_name(name) == name
+
+
+def test_validate_full_name_trims_whitespace():
+    assert validate_full_name("  Trần   Văn  B ") == "Trần Văn B"
+
+
+def test_validate_full_name_collapses_newlines_and_tabs():
+    assert validate_full_name("Trần\nVăn\tB") == "Trần Văn B"
 
 
 @pytest.mark.parametrize(
     "name",
     [
-        "A",
-        "Nguyễn Văn A123",
-        "Trần <script>",
-        "Hoàng @#$",
+        "",
         "   ",
+        "Trần <script>",
+        "<b>Admin</b>",
+        "Nguyễn\x00Văn",  # null byte
+        "Admin‮user",  # right-to-left override
+        "Ad​min",  # zero-width space
+        "Nguyễn\x1bVăn",  # escape
         "B" * 151,
     ],
 )
-def test_validate_vietnamese_name_invalid(name: str):
+def test_validate_full_name_invalid(name: str):
     with pytest.raises(ValueError):
-        validate_vietnamese_name(name)
+        validate_full_name(name)
 
 
 @pytest.mark.parametrize(
