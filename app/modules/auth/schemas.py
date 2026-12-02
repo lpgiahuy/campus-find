@@ -7,6 +7,7 @@ from pydantic import ConfigDict, EmailStr, Field, StringConstraints, field_valid
 
 from app.shared.enums import UserRole
 from app.shared.schemas import BaseSchema
+from app.shared.utils import validate_full_name
 
 # Mật khẩu giữ nguyên khoảng trắng (BaseSchema mặc định strip mọi chuỗi).
 Password = Annotated[str, StringConstraints(strip_whitespace=False, max_length=128)]
@@ -21,6 +22,12 @@ class RegisterRequest(BaseSchema):
     password: NewPassword
     full_name: str = Field(..., min_length=1, max_length=150)
     contact_phone: Optional[str] = Field(None, max_length=25)
+
+    @field_validator("full_name")
+    @classmethod
+    def validate_name(cls, v: str) -> str:
+        # Cùng quy tắc với PATCH /users/me.
+        return validate_full_name(v)
 
     @field_validator("contact_phone")
     @classmethod

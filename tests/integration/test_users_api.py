@@ -168,10 +168,21 @@ async def test_update_my_profile_success(client_user, mock_user_service):
     assert response.json()["data"]["full_name"] == "Trần Thị Lan"
 
 
-async def test_update_my_profile_invalid_vietnamese_name(client_user):
+async def test_update_my_profile_blank_name(client_user):
     ac, _ = client_user
     response = await ac.patch(
         "/api/v1/users/me",
-        json={"full_name": "Nguyen123"},
+        json={"full_name": "   "},
     )
     assert response.status_code == 422
+
+
+async def test_update_my_profile_name_with_digits(client_user, mock_user_service):
+    ac, user = client_user
+    mock_user_service.update_profile.return_value = make_user(
+        user_id=user.id, full_name="Admin 1"
+    )
+
+    response = await ac.patch("/api/v1/users/me", json={"full_name": "Admin 1"})
+    assert response.status_code == 200
+    assert response.json()["data"]["full_name"] == "Admin 1"

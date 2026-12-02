@@ -5,7 +5,7 @@ from pydantic import Field, field_validator
 
 from app.shared.enums import UserRole
 from app.shared.schemas import BaseSchema
-from app.shared.utils import validate_vietnamese_name
+from app.shared.utils import validate_full_name
 
 
 class UserRead(BaseSchema):
@@ -25,7 +25,7 @@ class UserStatusUpdate(BaseSchema):
 
 
 class UserProfileUpdate(BaseSchema):
-    full_name: str | None = Field(default=None, min_length=2, max_length=150)
+    full_name: str | None = Field(default=None, min_length=1, max_length=150)
     contact_phone: str | None = Field(default=None, max_length=25)
     allow_contact_sharing: bool | None = None
 
@@ -34,7 +34,7 @@ class UserProfileUpdate(BaseSchema):
     def validate_name(cls, v: str | None) -> str | None:
         if v is None:
             return None
-        return validate_vietnamese_name(v)
+        return validate_full_name(v)
 
     @field_validator("contact_phone")
     @classmethod
