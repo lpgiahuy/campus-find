@@ -59,6 +59,14 @@ class _ReportWrite(BaseSchema):
             raise ValueError(NULL_NOT_ALLOWED)
         return v
 
+    @field_validator("location_detail", check_fields=False)
+    @classmethod
+    def clean_location_detail(cls, v: str | None) -> str | None:
+        # Một dòng: gộp khoảng trắng; rỗng → NULL, gửi null khi sửa → xóa giá trị.
+        if v is None:
+            return None
+        return normalize_vietnamese_text(v) or None
+
     @field_validator(
         "color",
         "description_public",
@@ -74,10 +82,15 @@ class _ReportWrite(BaseSchema):
         return normalize_vietnamese_text(v, preserve_newlines=True) or None
 
 
+LOCATION_DETAIL_MAX = 200
+
+
 class _ReportCreate(_ReportWrite):
     item_name: str = Field(min_length=1, max_length=200)
     category_id: UUID
     location_id: UUID
+    # Vị trí cụ thể trong location_id, ví dụ "Phòng B1.12". Tin nhặt: riêng tư.
+    location_detail: str | None = Field(default=None, max_length=LOCATION_DETAIL_MAX)
     color: str | None = Field(default=None, max_length=50)
     description_public: str | None = Field(default=None, max_length=2000)
     private_identifiers: str | None = Field(default=None, max_length=2000)
@@ -96,6 +109,7 @@ class _ReportPatch(_ReportWrite):
     item_name: str | None = Field(default=None, min_length=1, max_length=200)
     category_id: UUID | None = None
     location_id: UUID | None = None
+    location_detail: str | None = Field(default=None, max_length=LOCATION_DETAIL_MAX)
     color: str | None = Field(default=None, max_length=50)
     description_public: str | None = Field(default=None, max_length=2000)
     private_identifiers: str | None = Field(default=None, max_length=2000)
@@ -126,6 +140,8 @@ class _ReportPublic(BaseSchema):
 class LostReportPublic(_ReportPublic):
     lost_at: datetime
     status: LostReportStatus
+    # Công khai để người nhặt đối chiếu. Tin nhặt thì ngược lại: chỉ ở FoundReportPrivate.
+    location_detail: str | None = None
 
 
 class FoundReportPublic(_ReportPublic):
@@ -141,3 +157,5 @@ class LostReportPrivate(LostReportPublic):
 class FoundReportPrivate(FoundReportPublic):
     private_identifiers: str | None
     storage_note: str | None
+    # Riêng tư: dùng để kiểm tra người nhận đồ, không lộ qua matching / claims.
+    location_detail: str | None
