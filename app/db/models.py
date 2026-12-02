@@ -50,6 +50,7 @@ class LostReport(Base):
     user_id = Column(UUID(as_uuid=True), ForeignKey('users.id', ondelete='RESTRICT', name='fk_lost_user'), nullable=False)
     category_id = Column(UUID(as_uuid=True), ForeignKey('categories.id', ondelete='RESTRICT', name='fk_lost_category'), nullable=False)
     location_id = Column(UUID(as_uuid=True), ForeignKey('locations.id', ondelete='RESTRICT', name='fk_lost_location'), nullable=False)
+    location_detail = Column(Text)  # công khai, ví dụ "Phòng B1.12"
     item_name = Column(String(200), nullable=False)
     color = Column(String(50))
     lost_at = Column(DateTime(timezone=True), nullable=False)
@@ -67,6 +68,7 @@ class FoundReport(Base):
     user_id = Column(UUID(as_uuid=True), ForeignKey('users.id', ondelete='RESTRICT', name='fk_found_user'), nullable=False)
     category_id = Column(UUID(as_uuid=True), ForeignKey('categories.id', ondelete='RESTRICT', name='fk_found_category'), nullable=False)
     location_id = Column(UUID(as_uuid=True), ForeignKey('locations.id', ondelete='RESTRICT', name='fk_found_location'), nullable=False)
+    location_detail = Column(Text)  # riêng tư: chỉ chủ tin và ADMIN thấy
     item_name = Column(String(200), nullable=False)
     color = Column(String(50))
     found_at = Column(DateTime(timezone=True), nullable=False)
