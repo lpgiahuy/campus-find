@@ -25,11 +25,17 @@ def test_initial_migration(monkeypatch):
         assert set(inspect(engine).get_table_names()) == expected | {'alembic_version'}
         with engine.connect() as conn:
             assert conn.scalar(text('select count(*) from pg_trigger where not tgisinternal and tgname like :name'), {'name': 'tr_%'}) >= 6
-            assert conn.scalar(text('select version_num from alembic_version')) == '0004_drop_allow_contact_sharing'
+            assert conn.scalar(text('select version_num from alembic_version')) == '0005_handover_confirmation'
         for table in ('lost_reports', 'found_reports'):
             columns = {c['name']: c for c in inspect(engine).get_columns(table)}
             assert columns['location_detail']['nullable']
         user_columns = {c['name'] for c in inspect(engine).get_columns('users')}
         assert 'allow_contact_sharing' not in user_columns
+        claim_columns = {c['name']: c for c in inspect(engine).get_columns('claims')}
+        for column in ('claimant_handover_confirmed_at', 'finder_handover_confirmed_at',
+                       'handover_dispute_note', 'handover_disputed_by'):
+            assert claim_columns[column]['nullable']
+        checks = {c['name'] for c in inspect(engine).get_check_constraints('claims')}
+        assert {'ck_claim_dispute_note_nonempty', 'ck_claim_dispute_complete'} <= checks
     finally:
         engine.dispose()

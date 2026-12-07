@@ -19,6 +19,7 @@ from app.modules.claims.schemas import (
     ClaimPrivate,
     ClaimPublic,
     ClaimReject,
+    HandoverDispute,
     ClaimScope,
     ContactInfo,
     EvidenceCreate,
@@ -127,7 +128,7 @@ class ClaimService(BaseService):
         return await self._read(claim, user)
 
     async def consent(self, claim_id: UUID, user: User) -> ClaimRead:
-        flag = await self._consent_flag(claim_id, user)
+        flag = f"{await self._party(claim_id, user)}_contact_consent"
         claim = await self._lock(claim_id)  # đọc lại trạng thái mới nhất trên dòng đã khóa
         self._ensure_status(claim, CONSENTABLE)
         self._require_phone(user)
@@ -202,7 +203,7 @@ class ClaimService(BaseService):
 
     async def decline_consent(self, claim_id: UUID, user: User) -> ClaimRead:
         """Từ chối / thu hồi đồng ý của chính mình; không còn tác dụng khi số đã được chia sẻ."""
-        flag = await self._consent_flag(claim_id, user)
+        flag = f"{await self._party(claim_id, user)}_contact_consent"
         claim = await self._lock(claim_id)
         self._ensure_status(claim, CONSENTABLE)
         if claim.contact_shared_at is not None:
@@ -210,17 +211,49 @@ class ClaimService(BaseService):
         setattr(claim, flag, False)  # chưa đồng ý thì giữ nguyên, không lỗi
         return await self._read(claim, user)
 
-    async def _consent_flag(self, claim_id: UUID, user: User) -> str:
-        """Cờ consent của người gọi. Kiểm tra người trong cuộc trước khi khóa:
-        người ngoài không giữ được lock dòng claim."""
+    async def confirm_handover(self, claim_id: UUID, user: User) -> ClaimRead:
+        """Bên gọi xác nhận đã gặp và giao / nhận đúng đồ. Đủ hai bên thì ADMIN mới lập
+        biên bản IN_PERSON được (xem HandoverService)."""
+        field = f"{await self._party(claim_id, user)}_handover_confirmed_at"
+        claim = await self._lock(claim_id)
+        self._ensure_status(claim, CONSENTABLE)
+        if getattr(claim, field) is None:  # đã xác nhận thì giữ nguyên thời điểm cũ
+            setattr(claim, field, datetime.now(UTC))
+        return await self._read(claim, user)
+
+    async def revoke_handover(self, claim_id: UUID, user: User) -> ClaimRead:
+        """Rút xác nhận của chính mình; chỉ còn tác dụng trước khi biên bản được lập."""
+        field = f"{await self._party(claim_id, user)}_handover_confirmed_at"
+        claim = await self._lock(claim_id)
+        self._ensure_status(claim, CONSENTABLE)
+        setattr(claim, field, None)
+        return await self._read(claim, user)
+
+    async def dispute_handover(
+        self, claim_id: UUID, data: HandoverDispute, user: User
+    ) -> ClaimRead:
+        """Gặp nhưng không khớp: hủy claim. Tin nhặt / tin mất giữ nguyên OPEN nên tiếp tục
+        hiển thị và được ghép như cũ; liên hệ tự ẩn vì CANCELLED không thuộc CONTACT_VISIBLE."""
+        await self._party(claim_id, user)
+        claim = await self._lock(claim_id)
+        self._ensure_status(claim, CONSENTABLE)
+        claim.status = ClaimStatus.CANCELLED
+        claim.handover_dispute_note = data.note
+        claim.handover_disputed_by = user.id
+        return await self._read(claim, user)
+
+    async def _party(self, claim_id: UUID, user: User) -> str:
+        """Người gọi là bên nào của claim: trả về "claimant" hoặc "finder".
+
+        Kiểm tra người trong cuộc trước khi khóa: người ngoài không giữ được lock dòng claim."""
         claim = await self._get(claim_id)
         found = await self.founds.get_by_id(claim.found_report_id)
         if user.id == claim.claimant_id:
-            return "claimant_contact_consent"
+            return "claimant"
         if user.id == found.user_id:
-            return "finder_contact_consent"
-        # kể cả ADMIN: chỉ hai bên được quyết định chia sẻ liên hệ của mình
-        raise ForbiddenError("Chỉ người gửi yêu cầu hoặc người nhặt được quyết định chia sẻ liên hệ")
+            return "finder"
+        # kể cả ADMIN: chỉ hai bên được chia sẻ liên hệ / xác nhận giao nhận của mình
+        raise ForbiddenError("Chỉ người gửi yêu cầu hoặc người nhặt được thực hiện thao tác này")
 
     async def _get(self, claim_id: UUID) -> Claim:
         claim = await self.claims.get_by_id(claim_id)

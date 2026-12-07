@@ -19,6 +19,7 @@ from app.modules.claims.schemas import (
     ClaimReject,
     ClaimScope,
     EvidenceCreate,
+    HandoverDispute,
 )
 from app.modules.claims.service import ClaimService
 from app.shared.enums import ClaimStatus, SortOrder
@@ -151,4 +152,42 @@ async def decline_consent(id: UUID, user: CurrentUser, service: Service):
     return ApiResponse(
         message="Đã ghi nhận không chia sẻ liên hệ",
         data=await service.decline_consent(id, user),
+    )
+
+
+@router.post(
+    "/{id}/handover/confirm",
+    response_model=ApiResponse[ReadSchema],
+    summary="Xác nhận đã gặp và giao / nhận đúng đồ (claimant hoặc finder, khi APPROVED)",
+)
+async def confirm_handover(id: UUID, user: CurrentUser, service: Service):
+    return ApiResponse(
+        message="Đã ghi nhận xác nhận giao nhận",
+        data=await service.confirm_handover(id, user),
+    )
+
+
+@router.post(
+    "/{id}/handover/revoke",
+    response_model=ApiResponse[ReadSchema],
+    summary="Rút xác nhận giao nhận của mình (khi APPROVED, trước khi lập biên bản)",
+)
+async def revoke_handover(id: UUID, user: CurrentUser, service: Service):
+    return ApiResponse(
+        message="Đã rút xác nhận giao nhận",
+        data=await service.revoke_handover(id, user),
+    )
+
+
+@router.post(
+    "/{id}/handover/dispute",
+    response_model=ApiResponse[ReadSchema],
+    summary="Báo gặp nhưng không khớp: hủy yêu cầu, tin nhặt / tin mất vẫn mở",
+)
+async def dispute_handover(
+    id: UUID, data: HandoverDispute, user: CurrentUser, service: Service
+):
+    return ApiResponse(
+        message="Đã hủy yêu cầu do giao nhận không khớp",
+        data=await service.dispute_handover(id, data, user),
     )
