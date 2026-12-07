@@ -223,6 +223,8 @@ alembic upgrade head
 
 ## 7. Dành cho người phát triển
 
+Tài liệu đọc hiểu code (kiến trúc, database, từng module, cách thêm tính năng) nằm trong [docs/](docs/README.md).
+
 ### Chạy test
 
 ```powershell
