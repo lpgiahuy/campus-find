@@ -51,6 +51,14 @@ class ClaimReject(BaseSchema):
     review_note: str = Field(min_length=1, max_length=2000)  # claimant cần biết lý do
 
 
+class HandoverDispute(BaseSchema):
+    """Một bên báo gặp trực tiếp nhưng không khớp: claim bị hủy, hai tin vẫn mở."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    note: str = Field(min_length=1, max_length=2000)  # bên kia và ADMIN cần biết lý do
+
+
 class EvidenceRead(BaseSchema):
     id: UUID
     evidence_text: str
@@ -74,6 +82,10 @@ class ClaimPublic(BaseSchema):
     claimant_contact_consent: bool
     finder_contact_consent: bool
     contact_shared_at: datetime | None
+    # Hai bên tự xác nhận sau khi gặp; đủ cả hai thì ADMIN mới lập biên bản IN_PERSON.
+    claimant_handover_confirmed_at: datetime | None = None
+    finder_handover_confirmed_at: datetime | None = None
+    handover_dispute_note: str | None = None
     created_at: datetime
     updated_at: datetime
     contact: ContactInfo | None = None

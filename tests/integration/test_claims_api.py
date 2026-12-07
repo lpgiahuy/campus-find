@@ -106,9 +106,12 @@ async def test_requires_login():
             await c.post(f"{BASE}/{cid}/withdraw"),
             await c.post(f"{BASE}/{cid}/consent"),
             await c.post(f"{BASE}/{cid}/consent/decline"),
+            await c.post(f"{BASE}/{cid}/handover/confirm"),
+            await c.post(f"{BASE}/{cid}/handover/revoke"),
+            await c.post(f"{BASE}/{cid}/handover/dispute", json={"note": "x"}),
         ]
     app.dependency_overrides.clear()
-    assert [r.status_code for r in responses] == [401] * 7
+    assert [r.status_code for r in responses] == [401] * 10
 
 
 @pytest.mark.parametrize(
@@ -167,6 +170,9 @@ async def test_service_errors_map_to_status(client, service, error, code):
         "withdraw",
         "consent",
         "decline_consent",
+        "confirm_handover",
+        "revoke_handover",
+        "dispute_handover",
     ):
         getattr(service, method).side_effect = error
     cid = uuid.uuid4()
@@ -178,8 +184,11 @@ async def test_service_errors_map_to_status(client, service, error, code):
             await c.post(f"{BASE}/{cid}/withdraw"),
             await c.post(f"{BASE}/{cid}/consent"),
             await c.post(f"{BASE}/{cid}/consent/decline"),
+            await c.post(f"{BASE}/{cid}/handover/confirm"),
+            await c.post(f"{BASE}/{cid}/handover/revoke"),
+            await c.post(f"{BASE}/{cid}/handover/dispute", json={"note": "x"}),
         ]
-    assert [r.status_code for r in responses] == [code] * 6
+    assert [r.status_code for r in responses] == [code] * 9
 
 
 async def test_create_success(client, service):
@@ -217,3 +226,29 @@ async def test_list_returns_both_shapes(client, service):
     assert not {"reason", "evidence", "review_note", "found_report"} & public.keys()
     assert response.json()["data"]["total"] == 2
     assert service.list.await_args.args[1] == "received"
+
+
+@pytest.mark.parametrize("body", [{}, {"note": ""}, {"note": "   "}, {"note": "x", "status": "OPEN"}])
+async def test_dispute_requires_note(client, service, body):
+    async with client as c:
+        response = await c.post(f"{BASE}/{uuid.uuid4()}/handover/dispute", json=body)
+    assert response.status_code == 422
+    service.dispute_handover.assert_not_called()
+
+
+async def test_handover_confirm_and_dispute_success(client, service):
+    service.confirm_handover.return_value = ClaimPublic(
+        **public_fields(status="APPROVED", finder_handover_confirmed_at=NOW)
+    )
+    service.dispute_handover.return_value = ClaimPublic(
+        **public_fields(status="CANCELLED", handover_dispute_note="không khớp")
+    )
+    async with client as c:
+        confirmed = await c.post(f"{BASE}/{uuid.uuid4()}/handover/confirm")
+        disputed = await c.post(
+            f"{BASE}/{uuid.uuid4()}/handover/dispute", json={"note": "  không khớp  "}
+        )
+    assert confirmed.status_code == disputed.status_code == 200
+    assert confirmed.json()["data"]["finder_handover_confirmed_at"] is not None
+    assert disputed.json()["data"]["status"] == "CANCELLED"
+    assert service.dispute_handover.await_args.args[1].note == "không khớp"
