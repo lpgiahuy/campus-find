@@ -13,6 +13,17 @@ depends_on = None
 
 
 def upgrade():
+    """Tạo schema ban đầu gồm 9 bảng từ initial_schema.sql.
+
+    Từ chối chạy nếu database đã có bảng của CampusFind.
+
+    Input:
+        Không có.
+    Output:
+        None.
+    Raises:
+        RuntimeError: Database đã có bảng CampusFind.
+    """
     if not op.get_context().as_sql:
         existing = set(inspect(op.get_bind()).get_table_names())
         tables = {'users', 'categories', 'locations', 'lost_reports', 'found_reports',
@@ -25,6 +36,13 @@ def upgrade():
 
 
 def downgrade():
+    """Xóa toàn bộ 9 bảng và các hàm trigger của CampusFind.
+
+    Input:
+        Không có.
+    Output:
+        None.
+    """
     for table in ('handover_records', 'claim_evidence', 'claims', 'matches',
                   'found_reports', 'lost_reports', 'locations', 'categories', 'users'):
         op.drop_table(table)

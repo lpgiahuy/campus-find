@@ -24,7 +24,13 @@ async_session_maker = async_sessionmaker(
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
-    """Dependency that provides an async database session for request lifecycle."""
+    """Dependency cung cấp AsyncSession cho mỗi request: tự commit khi thành công, rollback khi lỗi.
+
+    Input:
+        Không có.
+    Output:
+        AsyncGenerator[AsyncSession, None]: Session DB dùng trong phạm vi một request.
+    """
     async with async_session_maker() as session:
         try:
             yield session

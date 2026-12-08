@@ -54,7 +54,24 @@ def build_report_router(
     private_schema: type[BaseSchema],
     status_enum: type[StrEnum],
 ) -> APIRouter:
-    """Tin mất và tin nhặt có cùng 5 endpoint, chỉ khác schema / service."""
+    """Tạo router cho tin mất hoặc tin nhặt; hai loại tin có cùng 5 endpoint, chỉ khác schema/service.
+
+    Các endpoint: tạo tin, danh sách, chi tiết, sửa và đóng tin. Tạo/sửa tin sẽ
+    tính lại kết quả ghép cặp (matching) cho tin đó.
+
+    Input:
+        prefix (str): Tiền tố đường dẫn, ví dụ "/lost-reports".
+        tag (str): Tên nhóm hiển thị trên Swagger.
+        side (Side): Phía của tin trong matching, "lost" hoặc "found".
+        service_cls (type[ReportService]): Lớp service xử lý loại tin.
+        create_schema (type[BaseSchema]): Schema body khi tạo tin.
+        patch_schema (type[BaseSchema]): Schema body khi sửa tin.
+        public_schema (type[BaseSchema]): Schema trả về cho người xem thường.
+        private_schema (type[BaseSchema]): Schema trả về cho chủ tin/ADMIN.
+        status_enum (type[StrEnum]): Enum trạng thái của loại tin.
+    Output:
+        APIRouter: Router đã đăng ký đủ 5 endpoint.
+    """
     router = APIRouter(prefix=prefix, tags=[tag])
     label = service_cls.label
     Service = Annotated[service_cls, Depends(get_service(service_cls))]
@@ -66,6 +83,14 @@ def build_report_router(
     ReadSchema = private_schema | public_schema
 
     def to_read(user: User | None, report):
+        """Chọn schema trả về theo quyền người xem.
+
+        Input:
+            user (User | None): Người xem (None nếu chưa đăng nhập).
+            report: Bản ghi LostReport hoặc FoundReport.
+        Output:
+            BaseSchema: Dạng private nếu là chủ tin/ADMIN, ngược lại dạng public.
+        """
         schema = private_schema if is_owner_or_admin(user, report) else public_schema
         return schema.model_validate(report)
 
@@ -78,6 +103,17 @@ def build_report_router(
     async def create_report(
         data: create_schema, user: CurrentUser, service: Service, matching: Matching
     ):
+        """API POST {prefix}: đăng tin mới và tính ghép cặp cho tin đó.
+
+        \f
+        Input:
+            data (create_schema): Dữ liệu tin.
+            user (User): Người đăng tin.
+            service (ReportService): Service loại tin được inject.
+            matching (MatchingService): Service ghép cặp được inject.
+        Output:
+            ApiResponse[private_schema]: Tin vừa tạo (HTTP 201).
+        """
         report = await service.create(data, user)
         await matching.recalculate(side, report.id, user)
         return ApiResponse(
@@ -105,6 +141,23 @@ def build_report_router(
         ] = False,
         order: Annotated[SortOrder, Query(description="Sắp xếp theo thời gian mất / nhặt")] = SortOrder.DESC,
     ):
+        """API GET {prefix}: danh sách tin có lọc và phân trang, không bắt buộc đăng nhập.
+
+        Mặc định chỉ tin OPEN; khi mine=true mặc định mọi trạng thái.
+
+        \f
+        Input:
+            pagination (PaginationParams): Tham số phân trang.
+            user (User | None): Người xem (None nếu chưa đăng nhập hoặc token sai).
+            service (ReportService): Service loại tin được inject.
+            status (status_enum | None): Lọc theo trạng thái.
+            category_id (UUID | None): Lọc theo danh mục.
+            location_id (UUID | None): Lọc theo địa điểm.
+            mine (bool): Chỉ lấy tin của tôi (cần đăng nhập).
+            order (SortOrder): Chiều sắp xếp theo thời điểm mất/nhặt.
+        Output:
+            PaginatedResponse[private_schema | public_schema]: Trang danh sách tin.
+        """
         items, total = await service.list(
             user,
             mine=mine,
@@ -131,6 +184,16 @@ def build_report_router(
         summary=f"Xem chi tiết {label.lower()} (riêng tư nếu là chủ tin / ADMIN)",
     )
     async def get_report(id: UUID, user: OptionalUser, service: Service):
+        """API GET {prefix}/{id}: xem chi tiết tin; chủ tin/ADMIN thấy thêm thông tin riêng tư.
+
+        \f
+        Input:
+            id (UUID): ID tin.
+            user (User | None): Người xem.
+            service (ReportService): Service loại tin được inject.
+        Output:
+            ApiResponse[private_schema | public_schema]: Chi tiết tin.
+        """
         return ApiResponse(data=to_read(user, await service.get(id)))
 
     @router.patch(
@@ -145,6 +208,18 @@ def build_report_router(
         service: Service,
         matching: Matching,
     ):
+        """API PATCH {prefix}/{id}: chủ tin sửa tin còn OPEN, sau đó tính lại ghép cặp.
+
+        \f
+        Input:
+            id (UUID): ID tin.
+            data (patch_schema): Các trường cần sửa.
+            user (User): Người dùng đang đăng nhập.
+            service (ReportService): Service loại tin được inject.
+            matching (MatchingService): Service ghép cặp được inject.
+        Output:
+            ApiResponse[private_schema]: Tin sau khi cập nhật.
+        """
         report = await service.update(id, data, user)
         await matching.recalculate(side, report.id, user)
         return ApiResponse(
@@ -158,6 +233,16 @@ def build_report_router(
         summary=f"Đóng {label.lower()} (chủ tin hoặc ADMIN)",
     )
     async def close_report(id: UUID, user: CurrentUser, service: Service):
+        """API POST {prefix}/{id}/close: chủ tin hoặc ADMIN đóng tin còn OPEN.
+
+        \f
+        Input:
+            id (UUID): ID tin.
+            user (User): Người dùng đang đăng nhập.
+            service (ReportService): Service loại tin được inject.
+        Output:
+            ApiResponse[private_schema]: Tin ở trạng thái CLOSED.
+        """
         report = await service.close(id, user)  # chỉ chủ tin / ADMIN tới được đây
         return ApiResponse(
             message=f"Đóng {label.lower()} thành công",

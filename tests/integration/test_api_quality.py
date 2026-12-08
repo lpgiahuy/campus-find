@@ -265,7 +265,6 @@ def api_test_context(catalog_service, user_service):
         role=UserRole.ADMIN.value,
         is_active=True,
         contact_phone="0901111222",
-        allow_contact_sharing=True,
         created_at=now,
         updated_at=now,
     )
@@ -276,7 +275,6 @@ def api_test_context(catalog_service, user_service):
         role=UserRole.ADMIN.value,
         is_active=True,
         contact_phone=None,
-        allow_contact_sharing=False,
         created_at=now,
         updated_at=now,
     )
@@ -287,7 +285,6 @@ def api_test_context(catalog_service, user_service):
         role=UserRole.USER.value,
         is_active=True,
         contact_phone="0903333444",
-        allow_contact_sharing=False,
         created_at=now,
         updated_at=now,
     )
@@ -298,7 +295,6 @@ def api_test_context(catalog_service, user_service):
         role=UserRole.USER.value,
         is_active=False,
         contact_phone=None,
-        allow_contact_sharing=False,
         created_at=now,
         updated_at=now,
     )

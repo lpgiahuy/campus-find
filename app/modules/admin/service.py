@@ -25,7 +25,18 @@ MatchSort = Literal["score", "calculated_at"]
 
 
 class AdminService(BaseService):
+    """Service nghiệp vụ cho trang quản trị: thống kê tổng quan và tra cứu match,
+    biên bản bàn giao có lọc, sắp xếp, phân trang.
+    """
     async def stats(self) -> StatsRead:
+        """Tổng hợp số liệu thống kê toàn hệ thống.
+
+        Input:
+            Không có.
+        Output:
+            StatsRead: Số tin mất/nhặt/claim theo từng trạng thái (trạng thái trống trả 0),
+            số match đạt ngưỡng HIGH và tổng số biên bản bàn giao.
+        """
         high = select(func.count()).select_from(Match).where(Match.score >= THRESHOLD_HIGH)
         handovers = select(func.count()).select_from(HandoverRecord)
         return StatsRead(
@@ -43,6 +54,16 @@ class AdminService(BaseService):
         sort: MatchSort,
         order: SortOrder,
     ) -> PaginatedData[AdminMatchRead]:
+        """Lấy danh sách match có lọc theo mức và sắp xếp.
+
+        Input:
+            pagination (PaginationParams): Tham số phân trang.
+            level (MatchLevel | None): Mức cần lọc; None để lấy tất cả.
+            sort (MatchSort): Cột sắp xếp, "score" hoặc "calculated_at".
+            order (SortOrder): Chiều sắp xếp.
+        Output:
+            PaginatedData[AdminMatchRead]: Trang kết quả kèm tổng số và số trang.
+        """
         stmt = select(Match)
         if level == MatchLevel.HIGH:
             stmt = stmt.where(Match.score >= THRESHOLD_HIGH)
@@ -60,6 +81,16 @@ class AdminService(BaseService):
         verified_by: UUID | None,
         order: SortOrder,
     ) -> PaginatedData[HandoverRead]:
+        """Lấy danh sách biên bản bàn giao có lọc theo hình thức và người xác nhận.
+
+        Input:
+            pagination (PaginationParams): Tham số phân trang.
+            method (HandoverMethod | None): Hình thức bàn giao cần lọc.
+            verified_by (UUID | None): ID ADMIN xác nhận cần lọc.
+            order (SortOrder): Chiều sắp xếp theo thời điểm bàn giao.
+        Output:
+            PaginatedData[HandoverRead]: Trang kết quả kèm tổng số và số trang.
+        """
         stmt = select(HandoverRecord)
         if method is not None:
             stmt = stmt.where(HandoverRecord.method == method)
@@ -70,6 +101,14 @@ class AdminService(BaseService):
         )
 
     async def _count_by_status(self, model, statuses: type[StrEnum]) -> dict:
+        """Đếm số bản ghi theo từng trạng thái của một bảng.
+
+        Input:
+            model: Lớp model SQLAlchemy có cột status.
+            statuses (type[StrEnum]): Enum liệt kê đầy đủ các trạng thái.
+        Output:
+            dict: Ánh xạ trạng thái -> số lượng, trạng thái không có bản ghi là 0.
+        """
         rows = await self.db.execute(select(model.status, func.count()).group_by(model.status))
         counts = dict(rows.all())
         return {s: counts.get(s, 0) for s in statuses}
@@ -83,6 +122,18 @@ class AdminService(BaseService):
         pagination: PaginationParams,
         schema,
     ) -> PaginatedData:
+        """Thực thi truy vấn có đếm tổng, sắp xếp, phân trang và chuyển kết quả sang schema.
+
+        Input:
+            stmt (Select): Câu truy vấn đã áp bộ lọc.
+            model: Lớp model, dùng cột id để sắp xếp phụ cho ổn định.
+            column: Cột sắp xếp chính.
+            order (SortOrder): Chiều sắp xếp.
+            pagination (PaginationParams): Tham số phân trang.
+            schema: Lớp Pydantic dùng để validate từng bản ghi.
+        Output:
+            PaginatedData: Danh sách item của trang cùng total, page, page_size, total_pages.
+        """
         total = (
             await self.db.execute(select(func.count()).select_from(stmt.subquery()))
         ).scalar_one()

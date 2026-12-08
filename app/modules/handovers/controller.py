@@ -23,4 +23,16 @@ async def create_handover(
     admin: Annotated[User, Depends(require_admin)],
     service: Annotated[HandoverService, Depends(get_service(HandoverService))],
 ):
+    """API POST /handovers: ADMIN lập biên bản bàn giao cho claim đã duyệt.
+
+    Claim chuyển APPROVED -> COMPLETED, tin nhặt -> RETURNED, tin mất (nếu còn mở) -> RESOLVED.
+
+    \f
+    Input:
+        data (HandoverCreate): ID claim, hình thức bàn giao và ghi chú.
+        admin (User): ADMIN đang thao tác.
+        service (HandoverService): Service bàn giao được inject.
+    Output:
+        ApiResponse[HandoverRead]: Biên bản bàn giao vừa tạo (HTTP 201).
+    """
     return ApiResponse(message="Bàn giao thành công", data=await service.create(data, admin))

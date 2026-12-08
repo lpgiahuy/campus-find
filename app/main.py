@@ -14,7 +14,14 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Vòng đời ứng dụng: khởi tạo logging khi startup."""
+    """Quản lý vòng đời ứng dụng FastAPI: cấu hình logging khi khởi động và ghi log khi tắt.
+
+    Input:
+        app (FastAPI): Ứng dụng FastAPI đang được khởi chạy.
+    Output:
+        AsyncIterator[None]: Context manager bất đồng bộ; phần trước yield chạy khi startup,
+        phần sau yield chạy khi shutdown.
+    """
     setup_logging()
     logger.info(f"Khởi động ứng dụng {settings.APP_NAME} [Môi trường: {settings.APP_ENV}]")
     yield

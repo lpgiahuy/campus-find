@@ -23,6 +23,7 @@ from app.main import app
 from app.modules.matching.service import MatchingService
 from app.modules.reports.schemas import (
     FoundReportCreate,
+    FoundReportPrivate,
     FoundReportPublic,
     LostReportCreate,
     LostReportPatch,
@@ -56,6 +57,7 @@ def make_lost(owner: User, status: str = "OPEN") -> LostReport:
         user_id=owner.id,
         category_id=uuid.uuid4(),
         location_id=uuid.uuid4(),
+        location_detail="Phòng B1.12",
         item_name="Ví da màu nâu",
         color="nâu",
         lost_at=NOW,
@@ -73,6 +75,7 @@ def make_found(owner: User) -> FoundReport:
         user_id=owner.id,
         category_id=uuid.uuid4(),
         location_id=uuid.uuid4(),
+        location_detail="Phòng C3.05",
         item_name="Tai nghe",
         color=None,
         found_at=NOW,
@@ -185,6 +188,7 @@ async def test_guest_can_view_public(as_user, mock_lost_service):
         {"user_id": str(uuid.uuid4())},
         {"item_name": "   "},
         {"description_public": "x" * 2001},
+        {"location_detail": "x" * 201},
     ],
 )
 async def test_create_invalid_payload(as_user, mock_lost_service, overrides):
@@ -215,8 +219,10 @@ def test_blank_optional_fields_become_none():
         color="",
         description_public="   ",
         storage_note=" \n ",
+        location_detail="  ",
     )
     assert data.item_name == "Tai nghe"
+    assert data.location_detail is None
     assert data.color is None
     assert data.description_public is None
     assert data.storage_note is None
@@ -225,6 +231,20 @@ def test_blank_optional_fields_become_none():
 def test_patch_null_clears_optional_field():
     data = LostReportPatch(description_public=None)
     assert data.model_dump(exclude_unset=True) == {"description_public": None}
+
+
+def test_location_detail_is_trimmed_and_optional():
+    assert LostReportCreate(**lost_body()).location_detail is None
+    data = LostReportCreate(**lost_body(location_detail="  Phòng   B1.12 "))
+    assert data.location_detail == "Phòng B1.12"
+    patch = LostReportPatch(location_detail=None)
+    assert patch.model_dump(exclude_unset=True) == {"location_detail": None}
+
+
+def test_location_detail_public_on_lost_private_on_found():
+    assert "location_detail" in LostReportPublic.model_fields
+    assert "location_detail" not in FoundReportPublic.model_fields
+    assert "location_detail" in FoundReportPrivate.model_fields
 
 
 def test_lost_create_rejects_storage_note():
@@ -333,6 +353,26 @@ async def test_found_detail_hides_storage_note_from_others(
     data = response.json()["data"]
     assert "storage_note" not in data
     assert "private_identifiers" not in data
+    assert "location_detail" not in data
+
+
+@pytest.mark.parametrize("viewer", ["owner", "admin"])
+async def test_found_detail_shows_location_detail_to_owner_or_admin(
+    as_user, mock_found_service, viewer
+):
+    owner = make_user()
+    users = {"owner": owner, "admin": make_user(UserRole.ADMIN.value)}
+    mock_found_service.get.return_value = make_found(owner)
+    async with as_user(users[viewer]) as client:
+        response = await client.get(f"/api/v1/found-reports/{uuid.uuid4()}")
+    assert response.json()["data"]["location_detail"] == "Phòng C3.05"
+
+
+async def test_lost_detail_shows_location_detail_to_everyone(as_user, mock_lost_service):
+    mock_lost_service.get.return_value = make_lost(make_user())
+    async with as_user(None) as client:
+        response = await client.get(f"/api/v1/lost-reports/{uuid.uuid4()}")
+    assert response.json()["data"]["location_detail"] == "Phòng B1.12"
 
 
 async def test_list_private_only_for_own_items(as_user, mock_lost_service):

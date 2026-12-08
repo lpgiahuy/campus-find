@@ -15,6 +15,9 @@ CANCELLABLE = (ClaimStatus.PENDING, ClaimStatus.UNDER_REVIEW, ClaimStatus.APPROV
 
 @dataclass
 class ClaimDetail:
+    """Gói dữ liệu đầy đủ của một claim để dựng response: claim, tin nhặt,
+    người gửi yêu cầu, người nhặt và danh sách bằng chứng.
+    """
     claim: Claim
     found: FoundReport
     claimant: User
@@ -23,11 +26,30 @@ class ClaimDetail:
 
 
 class ClaimRepository(BaseRepository[Claim]):
+    """Repository truy cập bảng claims và claim_evidence: khóa dòng, lọc danh sách,
+    hủy hàng loạt và nạp dữ liệu liên quan theo lô (tránh N+1).
+    """
     def __init__(self, db: AsyncSession):
+        """Khởi tạo repository cho model Claim.
+
+        Input:
+            db (AsyncSession): Session DB.
+        Output:
+            None.
+        """
         super().__init__(db, Claim)
 
     async def get_for_update(self, claim_id: UUID) -> Claim | None:
-        """Khóa dòng tới hết transaction: consent hai bên cùng lúc không bỏ sót, #15 dùng lại."""
+        """Đọc claim và khóa dòng (SELECT ... FOR UPDATE) tới hết transaction.
+
+        Giúp hai bên đồng ý/xác nhận cùng lúc không ghi đè nhau; đọc lại trạng thái mới
+        nhất sau khi chờ khóa.
+
+        Input:
+            claim_id (UUID): ID claim.
+        Output:
+            Claim | None: Claim đã khóa, hoặc None nếu không tồn tại.
+        """
         stmt = (
             select(Claim)
             .where(Claim.id == claim_id)
@@ -37,11 +59,26 @@ class ClaimRepository(BaseRepository[Claim]):
         return (await self.db.execute(stmt)).scalar_one_or_none()
 
     async def get_report_ids(self, claim_id: UUID) -> tuple[UUID, UUID | None] | None:
+        """Lấy ID tin nhặt và tin mất của claim mà không khóa dòng.
+
+        Input:
+            claim_id (UUID): ID claim.
+        Output:
+            tuple[UUID, UUID | None] | None: (found_report_id, lost_report_id), hoặc None
+            nếu claim không tồn tại.
+        """
         stmt = select(Claim.found_report_id, Claim.lost_report_id).where(Claim.id == claim_id)
         row = (await self.db.execute(stmt)).one_or_none()
         return None if row is None else (row[0], row[1])
 
     async def count_evidence(self, claim_id: UUID) -> int:
+        """Đếm số bằng chứng của một claim.
+
+        Input:
+            claim_id (UUID): ID claim.
+        Output:
+            int: Số bằng chứng hiện có.
+        """
         stmt = select(func.count()).select_from(ClaimEvidence).where(ClaimEvidence.claim_id == claim_id)
         return (await self.db.execute(stmt)).scalar_one()
 
@@ -54,6 +91,18 @@ class ClaimRepository(BaseRepository[Claim]):
         limit: int,
         order: SortOrder = SortOrder.DESC,
     ) -> tuple[list[Claim], int]:
+        """Lấy danh sách claim theo phạm vi người dùng, lọc trạng thái, sắp xếp theo ngày tạo.
+
+        Input:
+            user_id (UUID): ID người dùng đang xem.
+            scope (ClaimScope): MINE (do user gửi), RECEIVED (trên tin nhặt của user) hoặc ALL.
+            status (str | None): Lọc theo trạng thái.
+            offset (int): Số bản ghi bỏ qua.
+            limit (int): Số bản ghi tối đa.
+            order (SortOrder): Chiều sắp xếp theo created_at.
+        Output:
+            tuple[list[Claim], int]: (danh sách claim của trang, tổng số khớp bộ lọc).
+        """
         stmt = select(Claim)
         if scope == ClaimScope.MINE:
             stmt = stmt.where(Claim.claimant_id == user_id)
@@ -72,6 +121,14 @@ class ClaimRepository(BaseRepository[Claim]):
         return list((await self.db.execute(page)).scalars().all()), total
 
     async def has_other_approved(self, found_id: UUID, exclude_id: UUID) -> bool:
+        """Kiểm tra tin nhặt đã có claim khác ở trạng thái APPROVED chưa.
+
+        Input:
+            found_id (UUID): ID tin nhặt.
+            exclude_id (UUID): ID claim đang xét (bỏ qua).
+        Output:
+            bool: True nếu đã có claim khác được duyệt.
+        """
         stmt = select(
             select(Claim.id)
             .where(
@@ -84,7 +141,14 @@ class ClaimRepository(BaseRepository[Claim]):
         return (await self.db.execute(stmt)).scalar_one()
 
     async def cancel_others(self, claim: Claim, admin_id: UUID) -> None:
-        """Hủy claim còn sống trên cùng tin nhặt / cùng tin mất của claim vừa bàn giao."""
+        """Hủy các claim còn hiệu lực trên cùng tin nhặt hoặc cùng tin mất của claim vừa bàn giao.
+
+        Input:
+            claim (Claim): Claim vừa được bàn giao.
+            admin_id (UUID): ID ADMIN, ghi vào reviewed_by của các claim bị hủy.
+        Output:
+            None.
+        """
         same_report = [Claim.found_report_id == claim.found_report_id]
         if claim.lost_report_id is not None:
             same_report.append(Claim.lost_report_id == claim.lost_report_id)
@@ -104,7 +168,13 @@ class ClaimRepository(BaseRepository[Claim]):
         )
 
     async def load_details(self, claims: list[Claim]) -> list[ClaimDetail]:
-        """Gom tin nhặt, bằng chứng, 2 user cho cả trang bằng 3 câu query (không N+1)."""
+        """Nạp tin nhặt, bằng chứng và hai người dùng cho cả trang claim bằng 3 câu query (không N+1).
+
+        Input:
+            claims (list[Claim]): Danh sách claim cần nạp chi tiết.
+        Output:
+            list[ClaimDetail]: Chi tiết tương ứng từng claim, giữ nguyên thứ tự đầu vào.
+        """
         if not claims:
             return []
         founds = {

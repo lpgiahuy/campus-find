@@ -18,11 +18,28 @@ from app.shared.service import BaseService
 
 
 class AuthService(BaseService):
+    """Service nghiệp vụ xác thực: đăng ký tài khoản và đăng nhập cấp JWT."""
     def __init__(self, db: AsyncSession):
+        """Khởi tạo service và repository người dùng.
+
+        Input:
+            db (AsyncSession): Session DB của request.
+        Output:
+            None.
+        """
         super().__init__(db)
         self.users = UserRepository(db)
 
     async def register(self, data: RegisterRequest) -> User:
+        """Tạo tài khoản USER mới với mật khẩu đã băm.
+
+        Input:
+            data (RegisterRequest): Dữ liệu đăng ký đã validate.
+        Output:
+            User: Bản ghi người dùng vừa tạo (đã refresh các giá trị DB sinh).
+        Raises:
+            ConflictError: Email đã được sử dụng (kể cả khi hai request đến cùng lúc).
+        """
         # argon2 tốn CPU: chạy ở thread riêng để không chặn event loop.
         password_hash = await run_in_threadpool(hash_password, data.password)
         user = User(
@@ -44,6 +61,18 @@ class AuthService(BaseService):
         return user
 
     async def login(self, data: LoginRequest) -> TokenData:
+        """Xác thực email/mật khẩu và cấp access token.
+
+        Luôn chạy verify với hash giả khi email không tồn tại để thời gian phản hồi như nhau.
+
+        Input:
+            data (LoginRequest): Email và mật khẩu.
+        Output:
+            TokenData: Access token JWT.
+        Raises:
+            UnauthorizedError: Sai email hoặc mật khẩu.
+            ForbiddenError: Tài khoản đã bị khóa.
+        """
         user = await self.users.get_by_email(data.email)
         hashed = user.password_hash if user else DUMMY_PASSWORD_HASH
         password_ok = await run_in_threadpool(verify_password, data.password, hashed)

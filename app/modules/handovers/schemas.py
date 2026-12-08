@@ -9,6 +9,7 @@ from app.shared.schemas import BaseSchema
 
 
 class HandoverCreate(BaseSchema):
+    """Schema yêu cầu lập biên bản bàn giao: ID claim, hình thức bàn giao, ghi chú xác nhận."""
     model_config = ConfigDict(extra="forbid")
 
     claim_id: UUID
@@ -17,6 +18,7 @@ class HandoverCreate(BaseSchema):
 
 
 class HandoverRead(BaseSchema):
+    """Schema biên bản bàn giao trả về cho client."""
     id: UUID
     claim_id: UUID
     verified_by: UUID

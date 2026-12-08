@@ -23,12 +23,25 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 @lru_cache
 def get_service(service_cls: type[T]) -> Callable[[AsyncSession], T]:
-    """
-    Dependency Injection Factory: Tạo instance Service và tự động inject DB Session.
-    Cách dùng trong Router: service: MyService = Depends(get_service(MyService))
+    """Factory tạo dependency khởi tạo Service và tự inject DB session.
+
+    Cách dùng trong router: service: MyService = Depends(get_service(MyService)).
+
+    Input:
+        service_cls (type[T]): Lớp Service cần khởi tạo, nhận AsyncSession trong constructor.
+    Output:
+        Callable[[AsyncSession], T]: Hàm dependency trả về instance của service_cls
+        (được cache theo service_cls).
     """
 
     def _get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> T:
+        """Dependency nội bộ khởi tạo service với session của request hiện tại.
+
+        Input:
+            db (AsyncSession): Session DB được FastAPI inject từ get_db.
+        Output:
+            T: Instance của service_cls.
+        """
         return service_cls(db)
 
     return _get_service
@@ -40,7 +53,14 @@ def get_pagination(
         default=20, ge=1, le=100, description="Số bản ghi mỗi trang (tối đa 100)"
     ),
 ) -> PaginationParams:
-    """Dependency Injection: Trích xuất và validate tham số phân trang."""
+    """Dependency đọc và validate tham số phân trang từ query string.
+
+    Input:
+        page (int): Số thứ tự trang, bắt đầu từ 1.
+        page_size (int): Số bản ghi mỗi trang, từ 1 đến 100.
+    Output:
+        PaginationParams: Đối tượng chứa page, page_size và offset tương ứng.
+    """
     return PaginationParams(page=page, page_size=page_size)
 
 
@@ -50,7 +70,19 @@ async def get_current_user(
     ],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> User:
-    """Dependency: Bắt buộc đăng nhập. Đọc lại user từ DB để tài khoản bị khóa mất quyền ngay."""
+    """Dependency bắt buộc đăng nhập: giải mã JWT và đọc lại user từ DB.
+
+    Đọc lại từ DB để tài khoản vừa bị khóa mất quyền ngay, không chờ token hết hạn.
+
+    Input:
+        credentials (HTTPAuthorizationCredentials | None): Header Authorization dạng Bearer.
+        db (AsyncSession): Session DB của request.
+    Output:
+        User: Người dùng đang đăng nhập và còn hoạt động.
+    Raises:
+        UnauthorizedError: Thiếu token, token sai/hết hạn hoặc user không tồn tại.
+        ForbiddenError: Tài khoản đã bị khóa.
+    """
     if credentials is None:
         raise UnauthorizedError()
     payload = decode_token(credentials.credentials)
@@ -72,6 +104,17 @@ async def get_optional_current_user(
     ],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> User | None:
+    """Dependency đăng nhập tùy chọn: trả về user nếu token hợp lệ, ngược lại trả về None.
+
+    Dùng cho các API công khai nhưng hiển thị thêm dữ liệu khi người xem đã đăng nhập.
+
+    Input:
+        credentials (HTTPAuthorizationCredentials | None): Header Authorization dạng Bearer.
+        db (AsyncSession): Session DB của request.
+    Output:
+        User | None: User đang hoạt động, hoặc None nếu không có/không hợp lệ token
+        hoặc tài khoản bị khóa.
+    """
     if credentials is None:
         return None
     try:
@@ -88,13 +131,30 @@ async def get_optional_current_user(
 async def require_admin(
     user: Annotated[User, Depends(get_current_user)],
 ) -> User:
-    """Dependency: Bắt buộc role ADMIN."""
+    """Dependency bắt buộc người gọi có vai trò ADMIN.
+
+    Input:
+        user (User): Người dùng đã đăng nhập (từ get_current_user).
+    Output:
+        User: Chính user đó nếu là ADMIN.
+    Raises:
+        ForbiddenError: User không phải ADMIN.
+    """
     if user.role != UserRole.ADMIN:
         raise ForbiddenError()
     return user
 
 
 def ensure_owner_or_admin(user: User, owner_id: UUID) -> None:
-    """Chỉ chủ tài nguyên hoặc ADMIN được thao tác."""
+    """Kiểm tra quyền: chỉ chủ sở hữu tài nguyên hoặc ADMIN được thao tác.
+
+    Input:
+        user (User): Người dùng đang thực hiện thao tác.
+        owner_id (UUID): ID chủ sở hữu tài nguyên.
+    Output:
+        None.
+    Raises:
+        ForbiddenError: User không phải chủ sở hữu và không phải ADMIN.
+    """
     if user.role != UserRole.ADMIN and user.id != owner_id:
         raise ForbiddenError()

@@ -4,14 +4,33 @@ from app.db.base import Base
 
 
 def uuid_pk():
+    """Tạo cột khóa chính UUID do PostgreSQL sinh (gen_random_uuid()).
+
+    Input:
+        Không có.
+    Output:
+        Column: Cột SQLAlchemy kiểu UUID làm primary key.
+    """
     return Column(UUID(as_uuid=True), primary_key=True, server_default=text('gen_random_uuid()'))
 
 
 def timestamp():
+    """Tạo cột thời gian có múi giờ, mặc định là thời điểm hiện tại phía DB.
+
+    Input:
+        Không có.
+    Output:
+        Column: Cột SQLAlchemy DateTime(timezone=True), NOT NULL, default now().
+    """
     return Column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
 class User(Base):
+    """Bảng users: tài khoản người dùng (sinh viên/cán bộ hoặc ADMIN).
+
+    Lưu email (duy nhất, không phân biệt hoa thường), hash mật khẩu, họ tên,
+    vai trò, số điện thoại liên hệ và trạng thái hoạt động.
+    """
     __tablename__ = 'users'
     id = uuid_pk()
     email = Column(String(320), nullable=False)
@@ -19,7 +38,6 @@ class User(Base):
     full_name = Column(String(150), nullable=False)
     role = Column(String(10), nullable=False, server_default='USER')
     contact_phone = Column(String(25))
-    allow_contact_sharing = Column(Boolean, nullable=False, server_default=text('false'))
     is_active = Column(Boolean, nullable=False, server_default=text('true'))
     created_at = timestamp()
     updated_at = timestamp()
@@ -27,6 +45,10 @@ class User(Base):
 
 
 class Category(Base):
+    """Bảng categories: danh mục loại đồ vật (ví ví, điện thoại, thẻ sinh viên, ...).
+
+    Tên duy nhất không phân biệt hoa thường; is_active=False để ẩn mà không xóa dữ liệu cũ.
+    """
     __tablename__ = 'categories'
     id = uuid_pk()
     name = Column(String(100), nullable=False)
@@ -36,6 +58,10 @@ class Category(Base):
 
 
 class Location(Base):
+    """Bảng locations: địa điểm trong khuôn viên trường nơi đồ bị mất hoặc được nhặt.
+
+    Tên duy nhất không phân biệt hoa thường; is_active=False để ẩn mà không xóa dữ liệu cũ.
+    """
     __tablename__ = 'locations'
     id = uuid_pk()
     name = Column(String(150), nullable=False)
@@ -45,11 +71,17 @@ class Location(Base):
 
 
 class LostReport(Base):
+    """Bảng lost_reports: tin báo mất đồ do người dùng đăng.
+
+    Gồm danh mục, địa điểm, tên đồ, màu, thời điểm mất, mô tả công khai,
+    đặc điểm nhận dạng riêng tư và trạng thái OPEN/RESOLVED/CLOSED.
+    """
     __tablename__ = 'lost_reports'
     id = uuid_pk()
     user_id = Column(UUID(as_uuid=True), ForeignKey('users.id', ondelete='RESTRICT', name='fk_lost_user'), nullable=False)
     category_id = Column(UUID(as_uuid=True), ForeignKey('categories.id', ondelete='RESTRICT', name='fk_lost_category'), nullable=False)
     location_id = Column(UUID(as_uuid=True), ForeignKey('locations.id', ondelete='RESTRICT', name='fk_lost_location'), nullable=False)
+    location_detail = Column(Text)  # công khai, ví dụ "Phòng B1.12"
     item_name = Column(String(200), nullable=False)
     color = Column(String(50))
     lost_at = Column(DateTime(timezone=True), nullable=False)
@@ -62,11 +94,17 @@ class LostReport(Base):
 
 
 class FoundReport(Base):
+    """Bảng found_reports: tin báo nhặt được đồ do người dùng đăng.
+
+    Gồm danh mục, địa điểm, tên đồ, màu, thời điểm nhặt, mô tả công khai,
+    đặc điểm riêng tư, ghi chú nơi cất giữ và trạng thái OPEN/RETURNED/CLOSED.
+    """
     __tablename__ = 'found_reports'
     id = uuid_pk()
     user_id = Column(UUID(as_uuid=True), ForeignKey('users.id', ondelete='RESTRICT', name='fk_found_user'), nullable=False)
     category_id = Column(UUID(as_uuid=True), ForeignKey('categories.id', ondelete='RESTRICT', name='fk_found_category'), nullable=False)
     location_id = Column(UUID(as_uuid=True), ForeignKey('locations.id', ondelete='RESTRICT', name='fk_found_location'), nullable=False)
+    location_detail = Column(Text)  # riêng tư: chỉ chủ tin và ADMIN thấy
     item_name = Column(String(200), nullable=False)
     color = Column(String(50))
     found_at = Column(DateTime(timezone=True), nullable=False)
@@ -80,6 +118,11 @@ class FoundReport(Base):
 
 
 class Match(Base):
+    """Bảng matches: kết quả ghép cặp giữa một tin mất và một tin nhặt.
+
+    Lưu điểm tương đồng (0-100), chi tiết điểm từng tiêu chí, phiên bản thuật toán
+    và các mốc thông báo/đã xem của từng phía.
+    """
     __tablename__ = 'matches'
     id = uuid_pk()
     lost_report_id = Column(UUID(as_uuid=True), ForeignKey('lost_reports.id', ondelete='RESTRICT', name='fk_match_lost'), nullable=False)
@@ -96,6 +139,11 @@ class Match(Base):
 
 
 class Claim(Base):
+    """Bảng claims: yêu cầu nhận lại đồ của người mất đối với một tin nhặt được.
+
+    Theo dõi trạng thái xét duyệt, đồng ý chia sẻ liên hệ của hai bên,
+    xác nhận bàn giao trực tiếp và tranh chấp bàn giao.
+    """
     __tablename__ = 'claims'
     id = uuid_pk()
     found_report_id = Column(UUID(as_uuid=True), ForeignKey('found_reports.id', ondelete='RESTRICT', name='fk_claim_found'), nullable=False)
@@ -108,12 +156,17 @@ class Claim(Base):
     claimant_contact_consent = Column(Boolean, nullable=False, server_default=text('false'))
     finder_contact_consent = Column(Boolean, nullable=False, server_default=text('false'))
     contact_shared_at = Column(DateTime(timezone=True))
+    claimant_handover_confirmed_at = Column(DateTime(timezone=True))
+    finder_handover_confirmed_at = Column(DateTime(timezone=True))
+    handover_dispute_note = Column(Text)
+    handover_disputed_by = Column(UUID(as_uuid=True), ForeignKey('users.id', ondelete='RESTRICT', name='fk_claim_disputed_by'))
     created_at = timestamp()
     updated_at = timestamp()
-    __table_args__ = (CheckConstraint("status IN ('PENDING', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'CANCELLED', 'COMPLETED')", name='ck_claim_status'), CheckConstraint('length(btrim(reason)) > 0', name='ck_claim_reason_nonempty'), CheckConstraint("status NOT IN ('APPROVED', 'REJECTED', 'COMPLETED') OR reviewed_by IS NOT NULL", name='ck_claim_reviewed_required'), UniqueConstraint('claimant_id', 'found_report_id', name='uq_claim_claimant_found'), Index('ix_claims_found_status', 'found_report_id', 'status'), Index('ix_claims_lost', lost_report_id, postgresql_where=lost_report_id.is_not(None)), Index('ix_claims_claimant_created', claimant_id, created_at.desc()), Index('ix_claims_reviewer', reviewed_by, postgresql_where=reviewed_by.is_not(None)), Index('ix_claims_status_created', status, created_at.desc()), Index('uq_claims_one_completed_per_found', found_report_id, unique=True, postgresql_where=text("status = 'COMPLETED'")), Index('uq_claims_one_approved_per_found', found_report_id, unique=True, postgresql_where=text("status = 'APPROVED'")))
+    __table_args__ = (CheckConstraint("status IN ('PENDING', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'CANCELLED', 'COMPLETED')", name='ck_claim_status'), CheckConstraint('length(btrim(reason)) > 0', name='ck_claim_reason_nonempty'), CheckConstraint('handover_dispute_note IS NULL OR length(btrim(handover_dispute_note)) > 0', name='ck_claim_dispute_note_nonempty'), CheckConstraint('(handover_dispute_note IS NULL) = (handover_disputed_by IS NULL)', name='ck_claim_dispute_complete'), CheckConstraint("status NOT IN ('APPROVED', 'REJECTED', 'COMPLETED') OR reviewed_by IS NOT NULL", name='ck_claim_reviewed_required'), UniqueConstraint('claimant_id', 'found_report_id', name='uq_claim_claimant_found'), Index('ix_claims_found_status', 'found_report_id', 'status'), Index('ix_claims_lost', lost_report_id, postgresql_where=lost_report_id.is_not(None)), Index('ix_claims_claimant_created', claimant_id, created_at.desc()), Index('ix_claims_reviewer', reviewed_by, postgresql_where=reviewed_by.is_not(None)), Index('ix_claims_status_created', status, created_at.desc()), Index('uq_claims_one_completed_per_found', found_report_id, unique=True, postgresql_where=text("status = 'COMPLETED'")), Index('uq_claims_one_approved_per_found', found_report_id, unique=True, postgresql_where=text("status = 'APPROVED'")))
 
 
 class ClaimEvidence(Base):
+    """Bảng claim_evidence: bằng chứng người yêu cầu bổ sung để chứng minh quyền sở hữu."""
     __tablename__ = 'claim_evidence'
     id = uuid_pk()
     claim_id = Column(UUID(as_uuid=True), ForeignKey('claims.id', ondelete='RESTRICT', name='fk_evidence_claim'), nullable=False)
@@ -124,6 +177,10 @@ class ClaimEvidence(Base):
 
 
 class HandoverRecord(Base):
+    """Bảng handover_records: biên bản bàn giao đồ cho một claim đã được duyệt.
+
+    Mỗi claim có tối đa một biên bản; ghi người xác nhận, thời điểm và hình thức bàn giao.
+    """
     __tablename__ = 'handover_records'
     id = uuid_pk()
     claim_id = Column(UUID(as_uuid=True), ForeignKey('claims.id', ondelete='RESTRICT', name='fk_handover_claim'), nullable=False, unique=True)

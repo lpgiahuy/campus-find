@@ -31,12 +31,27 @@ ALGORITHM_VERSION = "rules-v1"
 
 
 def get_match_level(score: float) -> MatchLevel:
+    """Phân loại mức độ khớp theo điểm: HIGH (>=80), MEDIUM (60-79), LOW (<60).
+
+    Input:
+        score (float): Tổng điểm 0-100.
+    Output:
+        MatchLevel: Mức độ khớp tương ứng.
+    """
     if score >= THRESHOLD_HIGH:
         return MatchLevel.HIGH
     return MatchLevel.MEDIUM if score >= THRESHOLD_MEDIUM else MatchLevel.LOW
 
 
 def _extract_val(obj: Any, key: str) -> Any:
+    """Đọc một trường từ dict hoặc object (model/schema).
+
+    Input:
+        obj (Any): Dict, object hoặc None.
+        key (str): Tên trường.
+    Output:
+        Any: Giá trị của trường, hoặc None nếu không có.
+    """
     if obj is None:
         return None
     return obj.get(key) if isinstance(obj, Mapping) else getattr(obj, key, None)
@@ -45,6 +60,14 @@ def _extract_val(obj: Any, key: str) -> Any:
 def score_name(
     name_a: str | None, name_b: str | None
 ) -> tuple[float, str, dict[str, Any]]:
+    """Chấm điểm tiêu chí tên đồ vật bằng so khớp mờ có áp alias tên đồ.
+
+    Input:
+        name_a (str | None): Tên đồ ở tin mất.
+        name_b (str | None): Tên đồ ở tin nhặt.
+    Output:
+        tuple[float, str, dict[str, Any]]: (điểm 0-100, lý do giải trình, chi tiết kỹ thuật).
+    """
     s1, s2 = (name_a or "").strip(), (name_b or "").strip()
     if not s1 or not s2:
         return 0.0, "Thiếu thông tin tên tài sản", {}
@@ -75,6 +98,16 @@ def score_category(
     cat_name_a: str | None = None,
     cat_name_b: str | None = None,
 ) -> tuple[float, str, dict[str, Any]]:
+    """Chấm điểm tiêu chí danh mục: so ID trước, không có ID thì so tên đã chuẩn hóa.
+
+    Input:
+        cat_id_a (Any): ID danh mục tin mất.
+        cat_id_b (Any): ID danh mục tin nhặt.
+        cat_name_a (str | None): Tên danh mục tin mất.
+        cat_name_b (str | None): Tên danh mục tin nhặt.
+    Output:
+        tuple[float, str, dict[str, Any]]: (điểm 0-100, lý do giải trình, chi tiết kỹ thuật). Điểm 100 nếu cùng danh mục, ngược lại 0.
+    """
     if cat_id_a and cat_id_b:
         if str(cat_id_a).strip() == str(cat_id_b).strip():
             return (
@@ -93,6 +126,14 @@ def score_category(
 def score_color(
     color_a: str | None = None, color_b: str | None = None
 ) -> tuple[float, str, dict[str, Any]]:
+    """Chấm điểm tiêu chí màu sắc bằng so khớp mờ có áp alias màu; thiếu màu cho điểm trung tính 50.
+
+    Input:
+        color_a (str | None): Màu ở tin mất.
+        color_b (str | None): Màu ở tin nhặt.
+    Output:
+        tuple[float, str, dict[str, Any]]: (điểm 0-100, lý do giải trình, chi tiết kỹ thuật).
+    """
     c1, c2 = (color_a or "").strip(), (color_b or "").strip()
     if not c1 or not c2:
         reason = (
@@ -118,6 +159,16 @@ def score_location(
     loc_name_a: str | None = None,
     loc_name_b: str | None = None,
 ) -> tuple[float, str, dict[str, Any]]:
+    """Chấm điểm tiêu chí địa điểm: so ID trước, không có ID thì so mờ tên; thiếu thì trung tính 50.
+
+    Input:
+        loc_id_a (Any): ID địa điểm tin mất.
+        loc_id_b (Any): ID địa điểm tin nhặt.
+        loc_name_a (str | None): Tên địa điểm tin mất.
+        loc_name_b (str | None): Tên địa điểm tin nhặt.
+    Output:
+        tuple[float, str, dict[str, Any]]: (điểm 0-100, lý do giải trình, chi tiết kỹ thuật).
+    """
     if loc_id_a and loc_id_b:
         if str(loc_id_a).strip() == str(loc_id_b).strip():
             return (
@@ -149,6 +200,16 @@ def score_location(
 def score_time(
     time_a: datetime | None, time_b: datetime | None
 ) -> tuple[float, str, dict[str, Any]]:
+    """Chấm điểm tiêu chí thời gian: giảm tuyến tính theo độ lệch, về 0 khi lệch quá 14 ngày.
+
+    Thời điểm không có múi giờ được coi là UTC; thiếu một mốc thì cho điểm trung tính 50.
+
+    Input:
+        time_a (datetime | None): Thời điểm mất.
+        time_b (datetime | None): Thời điểm nhặt.
+    Output:
+        tuple[float, str, dict[str, Any]]: (điểm 0-100, lý do giải trình, chi tiết kỹ thuật).
+    """
     if not time_a or not time_b:
         return (
             TIME_NEUTRAL_SCORE,
@@ -176,6 +237,17 @@ def score_time(
 
 
 def calculate_match_score(lost: Any, found: Any) -> MatchScoreResult:
+    """Tính điểm tương đồng có trọng số giữa tin mất và tin nhặt.
+
+    Công thức S = 0.35*Tên + 0.25*Danh mục + 0.15*Màu + 0.15*Địa điểm + 0.10*Thời gian.
+    Nếu điểm tên dưới NAME_MIN_SCORE thì mức luôn là LOW.
+
+    Input:
+        lost (Any): Tin mất (model, schema hoặc dict có item_name, category_id, color, ...).
+        found (Any): Tin nhặt (cùng dạng với lost).
+    Output:
+        MatchScoreResult: Tổng điểm, mức độ khớp, lý do, điểm thành phần và phiên bản thuật toán.
+    """
     results = {
         "name": (
             WEIGHT_NAME,
