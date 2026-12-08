@@ -25,6 +25,9 @@ class StatsRead(BaseSchema):
 
 
 class AdminMatchRead(BaseSchema):
+    """Schema trả về một match trong trang quản trị: ID hai tin, điểm, thời điểm tính
+    và mức độ khớp (tính từ điểm).
+    """
     id: UUID
     lost_report_id: UUID
     found_report_id: UUID
@@ -34,4 +37,11 @@ class AdminMatchRead(BaseSchema):
     @computed_field
     @property
     def level(self) -> MatchLevel:
+        """Suy ra mức độ khớp từ điểm số của match.
+
+        Input:
+            Không có (dùng self.score).
+        Output:
+            MatchLevel: HIGH, MEDIUM hoặc LOW theo ngưỡng của bộ chấm điểm.
+        """
         return get_match_level(self.score)

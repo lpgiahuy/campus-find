@@ -9,5 +9,12 @@ class BaseService:
     """
 
     def __init__(self, db: AsyncSession):
+        """Khởi tạo service với session DB dùng chung cho các repository bên dưới.
+
+        Input:
+            db (AsyncSession): Session DB của request.
+        Output:
+            None.
+        """
         self.db = db
 

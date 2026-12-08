@@ -40,7 +40,14 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 def check_similarity(
     payload: FuzzyCheckRequest,
 ) -> ApiResponse[FuzzySimilarityResult]:
-    """Endpoint thử nghiệm độ tương đồng giữa hai chuỗi văn bản."""
+    """API POST /matching/similarity: thử nghiệm độ tương đồng mờ giữa hai chuỗi văn bản.
+
+    \f
+    Input:
+        payload (FuzzyCheckRequest): Hai chuỗi cần so và bảng alias ("item"/"color"/null).
+    Output:
+        ApiResponse[FuzzySimilarityResult]: Điểm tổng hợp, hai chuỗi đã chuẩn hóa và chi tiết chỉ số.
+    """
     result = detailed_fuzzy_match(
         text_a=payload.text_a,
         text_b=payload.text_b,
@@ -67,7 +74,14 @@ def check_similarity(
 def calculate_score(
     payload: MatchScoreRequest,
 ) -> ApiResponse[MatchScoreResult]:
-    """Endpoint tính điểm tương đồng có trọng số giữa tin thất lạc và tin nhặt được."""
+    """API POST /matching/score: tính điểm tương đồng có trọng số giữa tin mất và tin nhặt.
+
+    \f
+    Input:
+        payload (MatchScoreRequest): Thông tin hai món đồ (tên, danh mục, màu, địa điểm, thời gian).
+    Output:
+        ApiResponse[MatchScoreResult]: Tổng điểm, mức độ khớp, lý do và điểm thành phần.
+    """
     result = calculate_match_score(lost=payload.lost, found=payload.found)
     return ApiResponse(
         success=True,
@@ -90,6 +104,18 @@ def calculate_score(
 async def recalculate_matches(
     side: Side, report_id: UUID, user: CurrentUser, service: Service
 ):
+    """API POST /matching/{side}/{report_id}/recalculate: tính lại match cho một tin còn OPEN
+    (chủ tin hoặc ADMIN).
+
+    \f
+    Input:
+        side (Side): Phía của tin, "lost" hoặc "found".
+        report_id (UUID): ID tin nguồn.
+        user (User): Người dùng đang đăng nhập.
+        service (MatchingService): Service ghép cặp được inject.
+    Output:
+        ApiResponse[list[MatchRead]]: Danh sách match MEDIUM/HIGH sau khi tính lại.
+    """
     return ApiResponse(
         message="Tính lại match thành công",
         data=await service.recalculate(side, report_id, user),
@@ -108,6 +134,17 @@ async def recalculate_matches(
 async def list_matches(
     side: Side, report_id: UUID, user: CurrentUser, service: Service
 ):
+    """API GET /matching/{side}/{report_id}: danh sách match đã lưu của một tin (chủ tin hoặc ADMIN).
+
+    \f
+    Input:
+        side (Side): Phía của tin, "lost" hoặc "found".
+        report_id (UUID): ID tin nguồn.
+        user (User): Người dùng đang đăng nhập.
+        service (MatchingService): Service ghép cặp được inject.
+    Output:
+        ApiResponse[list[MatchRead]]: Match có tin bên kia còn OPEN, điểm giảm dần.
+    """
     return ApiResponse(data=await service.list(side, report_id, user))
 
 
@@ -121,6 +158,15 @@ async def list_matches(
     ),
 )
 async def list_unread_notifications(user: CurrentUser, service: Service):
+    """API GET /notifications/unread: thông báo match HIGH chưa đọc của người dùng, mới nhất trước.
+
+    \f
+    Input:
+        user (User): Người dùng đang đăng nhập.
+        service (MatchingService): Service ghép cặp được inject.
+    Output:
+        ApiResponse[list[NotificationRead]]: Danh sách thông báo chưa đọc.
+    """
     return ApiResponse(data=await service.list_unread_notifications(user))
 
 
@@ -132,4 +178,14 @@ async def list_unread_notifications(user: CurrentUser, service: Service):
 async def mark_notification_read(
     match_id: UUID, user: CurrentUser, service: Service
 ) -> None:
+    """API POST /notifications/{match_id}/read: đánh dấu đã đọc thông báo của một match (idempotent).
+
+    \f
+    Input:
+        match_id (UUID): ID match.
+        user (User): Người dùng đang đăng nhập.
+        service (MatchingService): Service ghép cặp được inject.
+    Output:
+        None (HTTP 204).
+    """
     await service.mark_notification_read(match_id, user)

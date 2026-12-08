@@ -59,7 +59,13 @@ _COLOR_GROUPS = {
 
 
 def _build(groups: dict[str, list[str]]) -> dict[str, str]:
-    """{từ chuẩn: [biến thể]} → {biến thể đã normalize: từ chuẩn đã normalize}."""
+    """Đảo bảng nhóm từ đồng nghĩa thành bảng tra cứu biến thể -> từ chuẩn (đều đã normalize).
+
+    Input:
+        groups (dict[str, list[str]]): {từ chuẩn: [các biến thể]}.
+    Output:
+        dict[str, str]: {biến thể đã normalize: từ chuẩn đã normalize}.
+    """
     table = {}
     for canonical, variants in groups.items():
         canonical = normalize(canonical)
@@ -74,7 +80,14 @@ COLOR_ALIASES: dict[str, str] = _build(_COLOR_GROUPS)
 
 
 def apply_aliases(text: str | None, table: Mapping[str, str]) -> str:
-    """normalize() rồi thay biến thể bằng từ chuẩn; truyền chuỗi gốc hay đã normalize đều được."""
+    """Chuẩn hóa chuỗi rồi thay các biến thể bằng từ chuẩn (cụm dài được thay trước, một lượt).
+
+    Input:
+        text (str | None): Chuỗi gốc hoặc đã normalize.
+        table (Mapping[str, str]): Bảng alias biến thể -> từ chuẩn.
+    Output:
+        str: Chuỗi đã normalize và thay alias.
+    """
     text = normalize(text)  # idempotent nên gọi lại trên chuỗi đã normalize vẫn đúng
     if not text or not table:
         return text

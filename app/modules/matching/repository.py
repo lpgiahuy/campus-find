@@ -54,16 +54,35 @@ class MatchingRepository(BaseRepository[Match]):
     """Lọc ứng viên lost–found (#10) và lưu / đọc bảng `matches` (#12)."""
 
     def __init__(self, db: AsyncSession):
+        """Khởi tạo repository cho model Match.
+
+        Input:
+            db (AsyncSession): Session DB.
+        Output:
+            None.
+        """
         super().__init__(db, Match)
 
     async def find_found_candidates(self, lost: LostReport) -> list[FoundReport]:
-        """Tin nhặt có thể khớp với một tin mất (tối đa CANDIDATE_LIMIT)."""
+        """Tìm các tin nhặt có thể khớp với một tin mất.
+
+        Input:
+            lost (LostReport): Tin mất nguồn.
+        Output:
+            list[FoundReport]: Tối đa CANDIDATE_LIMIT tin nhặt ứng viên, gần thời điểm nhất trước.
+        """
         return await self._candidates(
             FoundReport, FoundReport.found_at, FoundReportStatus.OPEN, lost
         )
 
     async def find_lost_candidates(self, found: FoundReport) -> list[LostReport]:
-        """Tin mất có thể khớp với một tin nhặt (tối đa CANDIDATE_LIMIT)."""
+        """Tìm các tin mất có thể khớp với một tin nhặt.
+
+        Input:
+            found (FoundReport): Tin nhặt nguồn.
+        Output:
+            list[LostReport]: Tối đa CANDIDATE_LIMIT tin mất ứng viên, gần thời điểm nhất trước.
+        """
         return await self._candidates(
             LostReport, LostReport.lost_at, LostReportStatus.OPEN, found
         )
@@ -75,6 +94,16 @@ class MatchingRepository(BaseRepository[Match]):
         open_status: str,
         source: LostReport | FoundReport,
     ) -> list[CandidateT]:
+        """Lọc ứng viên bên kia: cùng danh mục, còn OPEN, khác chủ tin, trong cửa sổ ±14 ngày.
+
+        Input:
+            model (type[CandidateT]): Model của tin bên kia.
+            time_column (InstrumentedAttribute): Cột thời gian của tin bên kia.
+            open_status (str): Giá trị trạng thái OPEN của tin bên kia.
+            source (LostReport | FoundReport): Tin nguồn.
+        Output:
+            list[CandidateT]: Ứng viên sắp theo độ lệch thời gian tăng dần (tối đa CANDIDATE_LIMIT).
+        """
         if isinstance(source, LostReport):
             source_time = source.lost_at
         else:
@@ -95,9 +124,16 @@ class MatchingRepository(BaseRepository[Match]):
         return list((await self.db.execute(stmt)).scalars().all())
 
     async def replace_for(self, side: Side, source_id: UUID, rows: list[dict]) -> None:
-        """Thay match của tin nguồn bằng `rows`.
+        """Thay toàn bộ match của tin nguồn bằng rows: xóa cặp không còn đạt, upsert phần còn lại.
 
-        Xóa cặp không còn đạt, upsert phần còn lại.
+        Khi upsert giữ nguyên mốc thông báo đầu tiên (chỉ đặt nếu trước đó chưa có).
+
+        Input:
+            side (Side): Phía của tin nguồn.
+            source_id (UUID): ID tin nguồn.
+            rows (list[dict]): Các dòng match cần lưu (lost/found id, điểm, breakdown, mốc thông báo).
+        Output:
+            None.
         """
         cfg = SIDES[side]
         keep_ids = [row[cfg.other_col.key] for row in rows]
@@ -132,7 +168,14 @@ class MatchingRepository(BaseRepository[Match]):
     async def list_for(
         self, side: Side, source_id: UUID
     ) -> list[tuple[Match, LostReport | FoundReport]]:
-        """Match của tin nguồn kèm tin bên kia còn OPEN, điểm giảm dần."""
+        """Lấy match của tin nguồn kèm tin bên kia còn OPEN, điểm giảm dần.
+
+        Input:
+            side (Side): Phía của tin nguồn.
+            source_id (UUID): ID tin nguồn.
+        Output:
+            list[tuple[Match, LostReport | FoundReport]]: Các cặp (match, tin bên kia).
+        """
         cfg = SIDES[side]
         stmt = (
             select(Match, cfg.other_model)
@@ -149,7 +192,14 @@ class MatchingRepository(BaseRepository[Match]):
         return [(match, other) for match, other in rows]
 
     async def mark_seen(self, side: Side, match_ids: list[UUID]) -> None:
-        """Đánh dấu đã xem các match vừa hiển thị cho chủ tin (chỉ match đã báo)."""
+        """Đánh dấu đã xem các match vừa hiển thị cho chủ tin (chỉ match đã thông báo và chưa xem).
+
+        Input:
+            side (Side): Phía của chủ tin.
+            match_ids (list[UUID]): ID các match vừa hiển thị.
+        Output:
+            None.
+        """
         if not match_ids:
             return
         seen = getattr(Match, f"{side}_seen_at")
@@ -164,6 +214,16 @@ class MatchingRepository(BaseRepository[Match]):
     async def list_unread(
         self, side: Side, user_id: UUID
     ) -> list[tuple[Match, LostReport | FoundReport]]:
+        """Lấy các match HIGH đã thông báo nhưng chưa xem của người dùng ở một phía.
+
+        Chỉ tính khi cả tin của người dùng và tin bên kia đều còn OPEN.
+
+        Input:
+            side (Side): Phía của tin người dùng.
+            user_id (UUID): ID người dùng.
+        Output:
+            list[tuple[Match, LostReport | FoundReport]]: Các cặp (match, tin bên kia), điểm giảm dần.
+        """
         source_col, other_col, other_model, other_open = SIDES[side]
         source_model, source_open = SOURCE_MODELS[side]
         stmt = (
@@ -183,6 +243,15 @@ class MatchingRepository(BaseRepository[Match]):
         return [(match, other) for match, other in (await self.db.execute(stmt)).all()]
 
     async def mark_read(self, side: Side, match_id: UUID, user_id: UUID) -> bool:
+        """Đánh dấu đã đọc thông báo của một match nếu tin nguồn thuộc người dùng (giữ mốc cũ nếu đã đọc).
+
+        Input:
+            side (Side): Phía của tin người dùng.
+            match_id (UUID): ID match.
+            user_id (UUID): ID người dùng.
+        Output:
+            bool: True nếu tìm thấy thông báo hợp lệ ở phía này.
+        """
         source_col = SIDES[side][0]
         source_model = SOURCE_MODELS[side][0]
         seen = getattr(Match, f"{side}_seen_at")

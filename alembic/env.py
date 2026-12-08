@@ -24,12 +24,24 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 def get_url() -> str:
-    """Return synchronous database URL for Alembic migration execution."""
+    """Lấy URL kết nối đồng bộ dùng để chạy migration.
+
+    Input:
+        Không có.
+    Output:
+        str: settings.sync_database_url.
+    """
     return settings.sync_database_url
 
 
 def run_migrations_offline() -> None:
-    """Run migrations in 'offline' mode."""
+    """Chạy migration ở chế độ offline: sinh câu lệnh SQL mà không kết nối DB.
+
+    Input:
+        Không có.
+    Output:
+        None.
+    """
     url = get_url()
     context.configure(
         url=url,
@@ -44,7 +56,13 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
-    """Run migrations in 'online' mode."""
+    """Chạy migration ở chế độ online: tạo engine, kết nối DB và áp dụng migration.
+
+    Input:
+        Không có.
+    Output:
+        None.
+    """
     configuration = config.get_section(config.config_ini_section) or {}
     configuration["sqlalchemy.url"] = get_url()
 

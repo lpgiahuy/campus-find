@@ -7,12 +7,22 @@ from app.shared.utils import normalize_vietnamese_text, validate_vietnamese_titl
 
 
 class CategoryCreate(BaseSchema):
+    """Schema tạo danh mục mới: tên (bắt buộc) và mô tả (tùy chọn)."""
     name: str = Field(min_length=2, max_length=100)
     description: str | None = Field(default=None, max_length=1000)
 
     @field_validator("name")
     @classmethod
     def validate_name(cls, v: str) -> str:
+        """Kiểm tra và chuẩn hóa tên danh mục (chữ tiếng Việt, số, ký tự phân cách cơ bản; 2-100 ký tự).
+
+        Input:
+            v (str): Tên người dùng nhập.
+        Output:
+            str: Tên đã chuẩn hóa.
+        Raises:
+            ValueError: Tên không hợp lệ.
+        """
         return validate_vietnamese_title(
             v, field_name="Tên danh mục", min_len=2, max_len=100
         )
@@ -20,6 +30,13 @@ class CategoryCreate(BaseSchema):
     @field_validator("description")
     @classmethod
     def validate_desc(cls, v: str | None) -> str | None:
+        """Chuẩn hóa mô tả (Unicode NFC, giữ xuống dòng); chuỗi rỗng thành None.
+
+        Input:
+            v (str | None): Mô tả người dùng nhập.
+        Output:
+            str | None: Mô tả đã chuẩn hóa, hoặc None.
+        """
         if not v:
             return None
         cleaned = normalize_vietnamese_text(v, preserve_newlines=True)
@@ -27,6 +44,7 @@ class CategoryCreate(BaseSchema):
 
 
 class CategoryUpdate(BaseSchema):
+    """Schema cập nhật toàn bộ danh mục (PUT): tên, mô tả và trạng thái hoạt động."""
     name: str = Field(min_length=2, max_length=100)
     description: str | None = Field(default=None, max_length=1000)
     is_active: bool
@@ -34,6 +52,15 @@ class CategoryUpdate(BaseSchema):
     @field_validator("name")
     @classmethod
     def validate_name(cls, v: str) -> str:
+        """Kiểm tra và chuẩn hóa tên danh mục (chữ tiếng Việt, số, ký tự phân cách cơ bản; 2-100 ký tự).
+
+        Input:
+            v (str): Tên người dùng nhập.
+        Output:
+            str: Tên đã chuẩn hóa.
+        Raises:
+            ValueError: Tên không hợp lệ.
+        """
         return validate_vietnamese_title(
             v, field_name="Tên danh mục", min_len=2, max_len=100
         )
@@ -41,6 +68,13 @@ class CategoryUpdate(BaseSchema):
     @field_validator("description")
     @classmethod
     def validate_desc(cls, v: str | None) -> str | None:
+        """Chuẩn hóa mô tả (Unicode NFC, giữ xuống dòng); chuỗi rỗng thành None.
+
+        Input:
+            v (str | None): Mô tả người dùng nhập.
+        Output:
+            str | None: Mô tả đã chuẩn hóa, hoặc None.
+        """
         if not v:
             return None
         cleaned = normalize_vietnamese_text(v, preserve_newlines=True)
@@ -48,6 +82,7 @@ class CategoryUpdate(BaseSchema):
 
 
 class CategoryPatch(BaseSchema):
+    """Schema cập nhật một phần danh mục (PATCH): chỉ các trường được gửi mới thay đổi."""
     name: str | None = Field(default=None, min_length=2, max_length=100)
     description: str | None = Field(default=None, max_length=1000)
     is_active: bool | None = None
@@ -55,6 +90,15 @@ class CategoryPatch(BaseSchema):
     @field_validator("name")
     @classmethod
     def validate_name(cls, v: str | None) -> str | None:
+        """Kiểm tra và chuẩn hóa tên danh mục nếu được gửi lên.
+
+        Input:
+            v (str | None): Tên mới, hoặc None nếu không đổi.
+        Output:
+            str | None: Tên đã chuẩn hóa, hoặc None.
+        Raises:
+            ValueError: Tên không hợp lệ.
+        """
         if v is None:
             return None
         return validate_vietnamese_title(
@@ -64,6 +108,13 @@ class CategoryPatch(BaseSchema):
     @field_validator("description")
     @classmethod
     def validate_desc(cls, v: str | None) -> str | None:
+        """Chuẩn hóa mô tả (Unicode NFC, giữ xuống dòng); chuỗi rỗng thành None.
+
+        Input:
+            v (str | None): Mô tả người dùng nhập.
+        Output:
+            str | None: Mô tả đã chuẩn hóa, hoặc None.
+        """
         if v is None:
             return None
         cleaned = normalize_vietnamese_text(v, preserve_newlines=True)
@@ -71,6 +122,7 @@ class CategoryPatch(BaseSchema):
 
 
 class CategoryRead(BaseSchema):
+    """Schema danh mục trả về cho client."""
     id: UUID
     name: str
     description: str | None = None
@@ -78,12 +130,22 @@ class CategoryRead(BaseSchema):
 
 
 class LocationCreate(BaseSchema):
+    """Schema tạo địa điểm mới: tên (bắt buộc) và mô tả (tùy chọn)."""
     name: str = Field(min_length=2, max_length=150)
     description: str | None = Field(default=None, max_length=1000)
 
     @field_validator("name")
     @classmethod
     def validate_name(cls, v: str) -> str:
+        """Kiểm tra và chuẩn hóa tên địa điểm (chữ tiếng Việt, số, ký tự phân cách cơ bản; 2-150 ký tự).
+
+        Input:
+            v (str): Tên người dùng nhập.
+        Output:
+            str: Tên đã chuẩn hóa.
+        Raises:
+            ValueError: Tên không hợp lệ.
+        """
         return validate_vietnamese_title(
             v, field_name="Tên địa điểm", min_len=2, max_len=150
         )
@@ -91,6 +153,13 @@ class LocationCreate(BaseSchema):
     @field_validator("description")
     @classmethod
     def validate_desc(cls, v: str | None) -> str | None:
+        """Chuẩn hóa mô tả (Unicode NFC, giữ xuống dòng); chuỗi rỗng thành None.
+
+        Input:
+            v (str | None): Mô tả người dùng nhập.
+        Output:
+            str | None: Mô tả đã chuẩn hóa, hoặc None.
+        """
         if not v:
             return None
         cleaned = normalize_vietnamese_text(v, preserve_newlines=True)
@@ -98,6 +167,7 @@ class LocationCreate(BaseSchema):
 
 
 class LocationUpdate(BaseSchema):
+    """Schema cập nhật toàn bộ địa điểm (PUT): tên, mô tả và trạng thái hoạt động."""
     name: str = Field(min_length=2, max_length=150)
     description: str | None = Field(default=None, max_length=1000)
     is_active: bool
@@ -105,6 +175,15 @@ class LocationUpdate(BaseSchema):
     @field_validator("name")
     @classmethod
     def validate_name(cls, v: str) -> str:
+        """Kiểm tra và chuẩn hóa tên địa điểm (chữ tiếng Việt, số, ký tự phân cách cơ bản; 2-150 ký tự).
+
+        Input:
+            v (str): Tên người dùng nhập.
+        Output:
+            str: Tên đã chuẩn hóa.
+        Raises:
+            ValueError: Tên không hợp lệ.
+        """
         return validate_vietnamese_title(
             v, field_name="Tên địa điểm", min_len=2, max_len=150
         )
@@ -112,6 +191,13 @@ class LocationUpdate(BaseSchema):
     @field_validator("description")
     @classmethod
     def validate_desc(cls, v: str | None) -> str | None:
+        """Chuẩn hóa mô tả (Unicode NFC, giữ xuống dòng); chuỗi rỗng thành None.
+
+        Input:
+            v (str | None): Mô tả người dùng nhập.
+        Output:
+            str | None: Mô tả đã chuẩn hóa, hoặc None.
+        """
         if not v:
             return None
         cleaned = normalize_vietnamese_text(v, preserve_newlines=True)
@@ -119,6 +205,7 @@ class LocationUpdate(BaseSchema):
 
 
 class LocationPatch(BaseSchema):
+    """Schema cập nhật một phần địa điểm (PATCH): chỉ các trường được gửi mới thay đổi."""
     name: str | None = Field(default=None, min_length=2, max_length=150)
     description: str | None = Field(default=None, max_length=1000)
     is_active: bool | None = None
@@ -126,6 +213,15 @@ class LocationPatch(BaseSchema):
     @field_validator("name")
     @classmethod
     def validate_name(cls, v: str | None) -> str | None:
+        """Kiểm tra và chuẩn hóa tên địa điểm nếu được gửi lên.
+
+        Input:
+            v (str | None): Tên mới, hoặc None nếu không đổi.
+        Output:
+            str | None: Tên đã chuẩn hóa, hoặc None.
+        Raises:
+            ValueError: Tên không hợp lệ.
+        """
         if v is None:
             return None
         return validate_vietnamese_title(
@@ -135,6 +231,13 @@ class LocationPatch(BaseSchema):
     @field_validator("description")
     @classmethod
     def validate_desc(cls, v: str | None) -> str | None:
+        """Chuẩn hóa mô tả (Unicode NFC, giữ xuống dòng); chuỗi rỗng thành None.
+
+        Input:
+            v (str | None): Mô tả người dùng nhập.
+        Output:
+            str | None: Mô tả đã chuẩn hóa, hoặc None.
+        """
         if v is None:
             return None
         cleaned = normalize_vietnamese_text(v, preserve_newlines=True)
@@ -142,6 +245,7 @@ class LocationPatch(BaseSchema):
 
 
 class LocationRead(BaseSchema):
+    """Schema địa điểm trả về cho client."""
     id: UUID
     name: str
     description: str | None = None

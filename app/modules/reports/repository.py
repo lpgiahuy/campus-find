@@ -15,11 +15,26 @@ class ReportRepository(BaseRepository[Report]):
     """Dùng chung cho lost_reports và found_reports (khác nhau ở cột thời gian)."""
 
     def __init__(self, db: AsyncSession, model: type[Report], time_field: str):
+        """Khởi tạo repository cho một loại tin.
+
+        Input:
+            db (AsyncSession): Session DB.
+            model (type[Report]): LostReport hoặc FoundReport.
+            time_field (str): Tên cột thời gian dùng để sắp xếp ("lost_at" / "found_at").
+        Output:
+            None.
+        """
         super().__init__(db, model)
         self.time_column = getattr(model, time_field)
 
     async def get_for_update(self, report_id: UUID) -> Report | None:
-        """Khóa dòng tới hết transaction: chặn ghi đè trạng thái do bàn giao (#15) đặt."""
+        """Đọc tin và khóa dòng tới hết transaction, chặn ghi đè trạng thái do bàn giao đặt.
+
+        Input:
+            report_id (UUID): ID tin.
+        Output:
+            Report | None: Tin đã khóa, hoặc None nếu không tồn tại.
+        """
         stmt = select(self.model).where(self.model.id == report_id).with_for_update()
         return (await self.db.execute(stmt)).scalar_one_or_none()
 
@@ -33,6 +48,19 @@ class ReportRepository(BaseRepository[Report]):
         offset: int = 0,
         limit: int = 20,
     ) -> tuple[list[Report], int]:
+        """Lọc danh sách tin theo trạng thái, danh mục, địa điểm, chủ tin; sắp xếp theo thời điểm mất/nhặt.
+
+        Input:
+            status (str | None): Lọc theo trạng thái.
+            category_id (UUID | None): Lọc theo danh mục.
+            location_id (UUID | None): Lọc theo địa điểm.
+            user_id (UUID | None): Lọc theo chủ tin.
+            order (SortOrder): Chiều sắp xếp theo cột thời gian.
+            offset (int): Số bản ghi bỏ qua.
+            limit (int): Số bản ghi tối đa.
+        Output:
+            tuple[list[Report], int]: (danh sách tin của trang, tổng số khớp bộ lọc).
+        """
         filters = []
         if status is not None:
             filters.append(self.model.status == status)

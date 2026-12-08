@@ -16,6 +16,13 @@ class SafeLogFilter(logging.Filter):
     """Filter bảo mật nhằm tự động mask các thông tin nhạy cảm (passwords, tokens, PII)."""
 
     def filter(self, record: logging.LogRecord) -> bool:
+        """Che (mask) mật khẩu, token, secret trong thông điệp log trước khi ghi ra.
+
+        Input:
+            record (logging.LogRecord): Bản ghi log cần lọc; record.msg bị sửa tại chỗ.
+        Output:
+            bool: Luôn True (không chặn bản ghi nào, chỉ che dữ liệu nhạy cảm).
+        """
         if isinstance(record.msg, str):
             for pattern, repl in SENSITIVE_PATTERNS:
                 record.msg = pattern.sub(repl, record.msg)
@@ -23,7 +30,13 @@ class SafeLogFilter(logging.Filter):
 
 
 def setup_logging() -> None:
-    """Khởi tạo cấu hình logging toàn hệ thống."""
+    """Cấu hình logging toàn hệ thống: mức log theo DEBUG, định dạng và filter che dữ liệu nhạy cảm.
+
+    Input:
+        Không có (đọc settings.DEBUG).
+    Output:
+        None.
+    """
     log_level = logging.DEBUG if settings.DEBUG else logging.INFO
 
     handler = logging.StreamHandler(sys.stdout)

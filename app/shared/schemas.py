@@ -45,6 +45,13 @@ class PaginationParams(BaseModel):
 
     @property
     def offset(self) -> int:
+        """Tính số bản ghi cần bỏ qua cho truy vấn phân trang.
+
+        Input:
+            Không có (dùng page và page_size của instance).
+        Output:
+            int: Giá trị offset = (page - 1) * page_size.
+        """
         return (self.page - 1) * self.page_size
 
 

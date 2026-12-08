@@ -42,6 +42,18 @@ async def list_users(
     ] = None,
     service: Annotated[UserService, Depends(get_service(UserService))] = None,
 ) -> PaginatedResponse[UserRead]:
+    """API GET /users: danh sách người dùng có tìm kiếm, lọc và phân trang (chỉ ADMIN).
+
+    \f
+    Input:
+        pagination (PaginationParams): Tham số phân trang.
+        keyword (str | None): Từ khóa tìm theo tên, email hoặc số điện thoại.
+        role (UserRole | None): Lọc theo vai trò.
+        is_active (bool | None): Lọc theo trạng thái hoạt động.
+        service (UserService): Service người dùng được inject.
+    Output:
+        PaginatedResponse[UserRead]: Trang danh sách người dùng.
+    """
     role_str = role.value if role else None
     items, total = await service.list_users(
         offset=pagination.offset,
@@ -71,6 +83,16 @@ async def update_my_profile(
     current_user: Annotated[User, Depends(get_current_user)],
     service: Annotated[UserService, Depends(get_service(UserService))],
 ) -> ApiResponse[UserRead]:
+    """API PATCH /users/me: cập nhật họ tên/số điện thoại của tài khoản đang đăng nhập.
+
+    \f
+    Input:
+        data (UserProfileUpdate): Các trường cần cập nhật.
+        current_user (User): Người dùng hiện tại.
+        service (UserService): Service người dùng được inject.
+    Output:
+        ApiResponse[UserRead]: Thông tin tài khoản sau khi cập nhật.
+    """
     updated_user = await service.update_profile(current_user.id, data)
     return ApiResponse(
         message="Cập nhật thông tin cá nhân thành công",
@@ -88,6 +110,19 @@ async def get_user_by_id(
     current_user: Annotated[User, Depends(get_current_user)],
     service: Annotated[UserService, Depends(get_service(UserService))],
 ) -> ApiResponse[UserRead]:
+    """API GET /users/{id}: xem chi tiết một người dùng (ADMIN hoặc chính chủ).
+
+    \f
+    Input:
+        id (UUID): ID người dùng cần xem.
+        current_user (User): Người dùng hiện tại.
+        service (UserService): Service người dùng được inject.
+    Output:
+        ApiResponse[UserRead]: Thông tin người dùng.
+    Raises:
+        ForbiddenError: Không phải chính chủ và không phải ADMIN.
+        NotFoundError: Người dùng không tồn tại.
+    """
     ensure_owner_or_admin(current_user, id)
     user = await service.get_user_by_id(id)
     return ApiResponse(data=UserRead.model_validate(user))
@@ -104,6 +139,17 @@ async def update_user_status(
     current_admin: Annotated[User, Depends(require_admin)],
     service: Annotated[UserService, Depends(get_service(UserService))],
 ) -> ApiResponse[UserRead]:
+    """API PATCH /users/{id}/status: khóa hoặc mở khóa tài khoản (chỉ ADMIN).
+
+    \f
+    Input:
+        id (UUID): ID tài khoản cần đổi trạng thái.
+        data (UserStatusUpdate): Trạng thái is_active mới.
+        current_admin (User): ADMIN đang thao tác.
+        service (UserService): Service người dùng được inject.
+    Output:
+        ApiResponse[UserRead]: Thông tin tài khoản sau khi đổi trạng thái.
+    """
     updated_user = await service.update_status(id, data.is_active, current_admin)
     action_text = "Mở khóa" if data.is_active else "Khóa"
     return ApiResponse(

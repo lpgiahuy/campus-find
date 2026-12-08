@@ -16,6 +16,14 @@ router = APIRouter()
     summary="Kiểm tra trạng thái hoạt động của hệ thống",
 )
 async def health_check():
+    """Kiểm tra hệ thống API còn hoạt động (health check), không cần đăng nhập.
+
+    \f
+    Input:
+        Không có.
+    Output:
+        ApiResponse[dict]: Envelope thành công chứa tên ứng dụng, môi trường, API prefix và phiên bản.
+    """
     return ApiResponse(
         success=True,
         message="Hệ thống CampusFind API đang hoạt động bình thường",

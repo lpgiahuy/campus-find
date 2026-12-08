@@ -47,6 +47,16 @@ ReadSchema = ClaimPrivate | ClaimPublic
     summary="Gửi yêu cầu nhận đồ (kèm bằng chứng)",
 )
 async def create_claim(data: ClaimCreate, user: CurrentUser, service: Service):
+    """API POST /claims: gửi yêu cầu nhận đồ cho một tin nhặt được, kèm bằng chứng.
+
+    \f
+    Input:
+        data (ClaimCreate): ID tin nhặt, ID tin mất (tùy chọn), lý do và danh sách bằng chứng.
+        user (User): Người gửi yêu cầu.
+        service (ClaimService): Service claim được inject.
+    Output:
+        ApiResponse[ClaimPrivate]: Yêu cầu vừa tạo (HTTP 201).
+    """
     return ApiResponse(
         message="Gửi yêu cầu nhận đồ thành công", data=await service.create(data, user)
     )
@@ -65,6 +75,21 @@ async def list_claims(
     claim_status: Annotated[ClaimStatus | None, Query(alias="status")] = None,
     order: Annotated[SortOrder, Query(description="Sắp xếp theo ngày tạo")] = SortOrder.DESC,
 ):
+    """API GET /claims: danh sách yêu cầu theo phạm vi, lọc trạng thái, phân trang.
+
+    Phạm vi: mine = do tôi gửi, received = trên tin nhặt của tôi, all = toàn bộ (chỉ ADMIN).
+
+    \f
+    Input:
+        pagination (PaginationParams): Tham số phân trang.
+        user (User): Người dùng đang đăng nhập.
+        service (ClaimService): Service claim được inject.
+        scope (ClaimScope): Phạm vi danh sách.
+        claim_status (ClaimStatus | None): Lọc theo trạng thái (query "status").
+        order (SortOrder): Chiều sắp xếp theo ngày tạo.
+    Output:
+        PaginatedResponse[ClaimPrivate | ClaimPublic]: Trang danh sách; finder thấy dạng Public.
+    """
     items, total = await service.list(
         user, scope, claim_status, pagination.offset, pagination.page_size, order
     )
@@ -85,6 +110,16 @@ async def list_claims(
     summary="Chi tiết yêu cầu (claimant / finder / ADMIN)",
 )
 async def get_claim(id: UUID, user: CurrentUser, service: Service):
+    """API GET /claims/{id}: xem chi tiết yêu cầu (người gửi, người nhặt hoặc ADMIN).
+
+    \f
+    Input:
+        id (UUID): ID yêu cầu nhận đồ.
+        user (User): Người dùng đang đăng nhập.
+        service (ClaimService): Service claim được inject.
+    Output:
+        ApiResponse[ClaimPrivate | ClaimPublic]: Chi tiết yêu cầu theo quyền của người xem.
+    """
     return ApiResponse(data=await service.get(id, user))
 
 
@@ -95,6 +130,17 @@ async def get_claim(id: UUID, user: CurrentUser, service: Service):
     summary="Thêm bằng chứng (claimant, khi PENDING / UNDER_REVIEW)",
 )
 async def add_evidence(id: UUID, data: EvidenceCreate, user: CurrentUser, service: Service):
+    """API POST /claims/{id}/evidence: người gửi bổ sung bằng chứng khi claim còn PENDING/UNDER_REVIEW.
+
+    \f
+    Input:
+        id (UUID): ID yêu cầu nhận đồ.
+        data (EvidenceCreate): Nội dung bằng chứng và link file (tùy chọn).
+        user (User): Người dùng đang đăng nhập.
+        service (ClaimService): Service claim được inject.
+    Output:
+        ApiResponse[ClaimPrivate]: Yêu cầu sau khi thêm bằng chứng (HTTP 201).
+    """
     return ApiResponse(
         message="Thêm bằng chứng thành công",
         data=await service.add_evidence(id, data, user),
@@ -107,6 +153,16 @@ async def add_evidence(id: UUID, data: EvidenceCreate, user: CurrentUser, servic
     summary="Rút yêu cầu (claimant, khi PENDING / UNDER_REVIEW)",
 )
 async def withdraw_claim(id: UUID, user: CurrentUser, service: Service):
+    """API POST /claims/{id}/withdraw: người gửi rút yêu cầu khi còn PENDING/UNDER_REVIEW.
+
+    \f
+    Input:
+        id (UUID): ID yêu cầu nhận đồ.
+        user (User): Người dùng đang đăng nhập.
+        service (ClaimService): Service claim được inject.
+    Output:
+        ApiResponse[ClaimPrivate]: Yêu cầu ở trạng thái WITHDRAWN.
+    """
     return ApiResponse(message="Đã rút yêu cầu", data=await service.withdraw(id, user))
 
 
@@ -116,6 +172,16 @@ async def withdraw_claim(id: UUID, user: CurrentUser, service: Service):
     summary="Đồng ý chia sẻ liên hệ (claimant hoặc finder); đủ hai bên mới hiện số",
 )
 async def consent_claim(id: UUID, user: CurrentUser, service: Service):
+    """API POST /claims/{id}/consent: một bên đồng ý chia sẻ liên hệ; đủ hai bên mới hiện số.
+
+    \f
+    Input:
+        id (UUID): ID yêu cầu nhận đồ.
+        user (User): Người dùng đang đăng nhập.
+        service (ClaimService): Service claim được inject.
+    Output:
+        ApiResponse[ClaimPrivate | ClaimPublic]: Yêu cầu sau khi ghi nhận đồng ý.
+    """
     return ApiResponse(
         message="Đã ghi nhận đồng ý chia sẻ liên hệ",
         data=await service.consent(id, user),
@@ -130,6 +196,17 @@ async def consent_claim(id: UUID, user: CurrentUser, service: Service):
 async def approve_claim(
     id: UUID, admin: Admin, service: Service, data: ClaimApprove | None = None
 ):
+    """API POST /claims/{id}/approve: ADMIN duyệt yêu cầu đang PENDING/UNDER_REVIEW.
+
+    \f
+    Input:
+        id (UUID): ID yêu cầu nhận đồ.
+        admin (User): ADMIN đang thao tác.
+        service (ClaimService): Service claim được inject.
+        data (ClaimApprove | None): Ghi chú duyệt (tùy chọn, có thể bỏ body).
+    Output:
+        ApiResponse[ClaimPrivate]: Yêu cầu ở trạng thái APPROVED.
+    """
     result = await service.approve(id, data or ClaimApprove(), admin)
     return ApiResponse(message="Đã duyệt yêu cầu", data=result)
 
@@ -140,6 +217,17 @@ async def approve_claim(
     summary="Từ chối yêu cầu (ADMIN, bắt buộc review_note)",
 )
 async def reject_claim(id: UUID, data: ClaimReject, admin: Admin, service: Service):
+    """API POST /claims/{id}/reject: ADMIN từ chối yêu cầu, bắt buộc ghi lý do.
+
+    \f
+    Input:
+        id (UUID): ID yêu cầu nhận đồ.
+        data (ClaimReject): Lý do từ chối (review_note).
+        admin (User): ADMIN đang thao tác.
+        service (ClaimService): Service claim được inject.
+    Output:
+        ApiResponse[ClaimPrivate]: Yêu cầu ở trạng thái REJECTED.
+    """
     return ApiResponse(message="Đã từ chối yêu cầu", data=await service.reject(id, data, admin))
 
 
@@ -149,6 +237,17 @@ async def reject_claim(id: UUID, data: ClaimReject, admin: Admin, service: Servi
     summary="Từ chối / thu hồi đồng ý chia sẻ liên hệ (chỉ khi số chưa được chia sẻ)",
 )
 async def decline_consent(id: UUID, user: CurrentUser, service: Service):
+    """API POST /claims/{id}/consent/decline: từ chối/thu hồi đồng ý chia sẻ liên hệ
+    (chỉ khi số chưa được chia sẻ).
+
+    \f
+    Input:
+        id (UUID): ID yêu cầu nhận đồ.
+        user (User): Người dùng đang đăng nhập.
+        service (ClaimService): Service claim được inject.
+    Output:
+        ApiResponse[ClaimPrivate | ClaimPublic]: Yêu cầu sau khi ghi nhận không đồng ý.
+    """
     return ApiResponse(
         message="Đã ghi nhận không chia sẻ liên hệ",
         data=await service.decline_consent(id, user),
@@ -161,6 +260,16 @@ async def decline_consent(id: UUID, user: CurrentUser, service: Service):
     summary="Xác nhận đã gặp và giao / nhận đúng đồ (claimant hoặc finder, khi APPROVED)",
 )
 async def confirm_handover(id: UUID, user: CurrentUser, service: Service):
+    """API POST /claims/{id}/handover/confirm: một bên xác nhận đã gặp và giao/nhận đúng đồ.
+
+    \f
+    Input:
+        id (UUID): ID yêu cầu nhận đồ.
+        user (User): Người dùng đang đăng nhập.
+        service (ClaimService): Service claim được inject.
+    Output:
+        ApiResponse[ClaimPrivate | ClaimPublic]: Yêu cầu sau khi ghi nhận xác nhận.
+    """
     return ApiResponse(
         message="Đã ghi nhận xác nhận giao nhận",
         data=await service.confirm_handover(id, user),
@@ -173,6 +282,16 @@ async def confirm_handover(id: UUID, user: CurrentUser, service: Service):
     summary="Rút xác nhận giao nhận của mình (khi APPROVED, trước khi lập biên bản)",
 )
 async def revoke_handover(id: UUID, user: CurrentUser, service: Service):
+    """API POST /claims/{id}/handover/revoke: rút xác nhận giao nhận của mình trước khi lập biên bản.
+
+    \f
+    Input:
+        id (UUID): ID yêu cầu nhận đồ.
+        user (User): Người dùng đang đăng nhập.
+        service (ClaimService): Service claim được inject.
+    Output:
+        ApiResponse[ClaimPrivate | ClaimPublic]: Yêu cầu sau khi rút xác nhận.
+    """
     return ApiResponse(
         message="Đã rút xác nhận giao nhận",
         data=await service.revoke_handover(id, user),
@@ -187,6 +306,18 @@ async def revoke_handover(id: UUID, user: CurrentUser, service: Service):
 async def dispute_handover(
     id: UUID, data: HandoverDispute, user: CurrentUser, service: Service
 ):
+    """API POST /claims/{id}/handover/dispute: báo đã gặp nhưng đồ không khớp; claim bị hủy,
+    tin nhặt và tin mất vẫn mở.
+
+    \f
+    Input:
+        id (UUID): ID yêu cầu nhận đồ.
+        data (HandoverDispute): Lý do không khớp.
+        user (User): Người dùng đang đăng nhập.
+        service (ClaimService): Service claim được inject.
+    Output:
+        ApiResponse[ClaimPrivate | ClaimPublic]: Yêu cầu ở trạng thái CANCELLED.
+    """
     return ApiResponse(
         message="Đã hủy yêu cầu do giao nhận không khớp",
         data=await service.dispute_handover(id, data, user),

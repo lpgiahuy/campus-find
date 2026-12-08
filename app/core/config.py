@@ -3,6 +3,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    """Cấu hình toàn ứng dụng, đọc từ biến môi trường và file .env.
+
+    Gom các thông số: thông tin ứng dụng, server, chuỗi kết nối PostgreSQL,
+    khóa bí mật JWT và danh sách CORS origin; tự validate kiểu dữ liệu khi khởi tạo.
+    """
     # Application Basics
     APP_NAME: str = "CampusFind API"
     APP_ENV: str = "development"
@@ -20,7 +25,13 @@ class Settings(BaseSettings):
     @computed_field  # type: ignore[misc]
     @property
     def sync_database_url(self) -> str:
-        """Derive a synchronous database URL for Alembic if not explicitly configured."""
+        """Suy ra URL kết nối đồng bộ (psycopg2) cho Alembic nếu chưa cấu hình riêng.
+
+        Input:
+            Không có (dùng DATABASE_URL và SYNC_DATABASE_URL của instance).
+        Output:
+            str: SYNC_DATABASE_URL nếu có, ngược lại là DATABASE_URL đổi driver asyncpg sang psycopg2.
+        """
         if self.SYNC_DATABASE_URL:
             return self.SYNC_DATABASE_URL
         return self.DATABASE_URL.replace(
@@ -40,6 +51,15 @@ class Settings(BaseSettings):
     @field_validator("DEBUG", mode="before")
     @classmethod
     def parse_debug(cls, v: bool | str) -> bool:
+        """Chuyển giá trị DEBUG từ chuỗi môi trường sang bool.
+
+        Input:
+            v (bool | str): Giá trị thô, ví dụ "true", "0", "production".
+        Output:
+            bool: True cho các giá trị kiểu bật/dev, False cho các giá trị kiểu tắt/prod.
+        Raises:
+            ValueError: Giá trị không thuộc tập được hỗ trợ.
+        """
         if isinstance(v, bool):
             return v
         if isinstance(v, str):
@@ -64,6 +84,15 @@ class Settings(BaseSettings):
     @field_validator("BACKEND_CORS_ORIGINS", mode="before")
     @classmethod
     def assemble_cors_origins(cls, v: str | list[str]) -> list[str]:
+        """Chuẩn hóa BACKEND_CORS_ORIGINS thành danh sách origin.
+
+        Input:
+            v (str | list[str]): Chuỗi các origin cách nhau bởi dấu phẩy, chuỗi JSON, hoặc list.
+        Output:
+            list[str]: Danh sách origin đã tách và bỏ khoảng trắng (chuỗi JSON để pydantic tự parse).
+        Raises:
+            ValueError: Kiểu dữ liệu không hợp lệ.
+        """
         if isinstance(v, str) and not v.startswith("["):
             return [i.strip() for i in v.split(",")]
         elif isinstance(v, (list, str)):
