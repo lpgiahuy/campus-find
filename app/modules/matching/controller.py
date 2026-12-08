@@ -42,6 +42,7 @@ def check_similarity(
 ) -> ApiResponse[FuzzySimilarityResult]:
     """API POST /matching/similarity: thử nghiệm độ tương đồng mờ giữa hai chuỗi văn bản.
 
+    \f
     Input:
         payload (FuzzyCheckRequest): Hai chuỗi cần so và bảng alias ("item"/"color"/null).
     Output:
@@ -75,6 +76,7 @@ def calculate_score(
 ) -> ApiResponse[MatchScoreResult]:
     """API POST /matching/score: tính điểm tương đồng có trọng số giữa tin mất và tin nhặt.
 
+    \f
     Input:
         payload (MatchScoreRequest): Thông tin hai món đồ (tên, danh mục, màu, địa điểm, thời gian).
     Output:
@@ -105,6 +107,7 @@ async def recalculate_matches(
     """API POST /matching/{side}/{report_id}/recalculate: tính lại match cho một tin còn OPEN
     (chủ tin hoặc ADMIN).
 
+    \f
     Input:
         side (Side): Phía của tin, "lost" hoặc "found".
         report_id (UUID): ID tin nguồn.
@@ -133,6 +136,7 @@ async def list_matches(
 ):
     """API GET /matching/{side}/{report_id}: danh sách match đã lưu của một tin (chủ tin hoặc ADMIN).
 
+    \f
     Input:
         side (Side): Phía của tin, "lost" hoặc "found".
         report_id (UUID): ID tin nguồn.
@@ -156,6 +160,7 @@ async def list_matches(
 async def list_unread_notifications(user: CurrentUser, service: Service):
     """API GET /notifications/unread: thông báo match HIGH chưa đọc của người dùng, mới nhất trước.
 
+    \f
     Input:
         user (User): Người dùng đang đăng nhập.
         service (MatchingService): Service ghép cặp được inject.
@@ -175,6 +180,7 @@ async def mark_notification_read(
 ) -> None:
     """API POST /notifications/{match_id}/read: đánh dấu đã đọc thông báo của một match (idempotent).
 
+    \f
     Input:
         match_id (UUID): ID match.
         user (User): Người dùng đang đăng nhập.

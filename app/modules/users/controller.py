@@ -44,6 +44,7 @@ async def list_users(
 ) -> PaginatedResponse[UserRead]:
     """API GET /users: danh sách người dùng có tìm kiếm, lọc và phân trang (chỉ ADMIN).
 
+    \f
     Input:
         pagination (PaginationParams): Tham số phân trang.
         keyword (str | None): Từ khóa tìm theo tên, email hoặc số điện thoại.
@@ -84,6 +85,7 @@ async def update_my_profile(
 ) -> ApiResponse[UserRead]:
     """API PATCH /users/me: cập nhật họ tên/số điện thoại của tài khoản đang đăng nhập.
 
+    \f
     Input:
         data (UserProfileUpdate): Các trường cần cập nhật.
         current_user (User): Người dùng hiện tại.
@@ -110,6 +112,7 @@ async def get_user_by_id(
 ) -> ApiResponse[UserRead]:
     """API GET /users/{id}: xem chi tiết một người dùng (ADMIN hoặc chính chủ).
 
+    \f
     Input:
         id (UUID): ID người dùng cần xem.
         current_user (User): Người dùng hiện tại.
@@ -138,6 +141,7 @@ async def update_user_status(
 ) -> ApiResponse[UserRead]:
     """API PATCH /users/{id}/status: khóa hoặc mở khóa tài khoản (chỉ ADMIN).
 
+    \f
     Input:
         id (UUID): ID tài khoản cần đổi trạng thái.
         data (UserStatusUpdate): Trạng thái is_active mới.

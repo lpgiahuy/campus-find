@@ -18,6 +18,7 @@ router = APIRouter()
 async def health_check():
     """Kiểm tra hệ thống API còn hoạt động (health check), không cần đăng nhập.
 
+    \f
     Input:
         Không có.
     Output:

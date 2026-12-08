@@ -28,6 +28,7 @@ async def get_stats(service: Service) -> ApiResponse[StatsRead]:
     """API GET /admin/stats: thống kê số lượng tin mất, tin nhặt, claim theo trạng thái,
     số match HIGH và số biên bản bàn giao (chỉ ADMIN).
 
+    \f
     Input:
         service (AdminService): Service thống kê được inject.
     Output:
@@ -46,6 +47,7 @@ async def list_matches(
 ) -> PaginatedResponse[AdminMatchRead]:
     """API GET /admin/matches: danh sách match có lọc theo mức, sắp xếp và phân trang (chỉ ADMIN).
 
+    \f
     Input:
         pagination (PaginationParams): Tham số trang và kích thước trang.
         service (AdminService): Service thống kê được inject.
@@ -70,6 +72,7 @@ async def list_handovers(
 ) -> PaginatedResponse[HandoverRead]:
     """API GET /admin/handovers: danh sách biên bản bàn giao có lọc và phân trang (chỉ ADMIN).
 
+    \f
     Input:
         pagination (PaginationParams): Tham số trang và kích thước trang.
         service (AdminService): Service thống kê được inject.

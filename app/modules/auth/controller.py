@@ -22,6 +22,7 @@ async def register(
 ):
     """API POST /auth/register: đăng ký tài khoản mới với vai trò USER.
 
+    \f
     Input:
         data (RegisterRequest): Email, mật khẩu, họ tên và số điện thoại (tùy chọn).
         service (AuthService): Service xác thực được inject.
@@ -43,6 +44,7 @@ async def login(
 ):
     """API POST /auth/login: đăng nhập bằng email và mật khẩu.
 
+    \f
     Input:
         data (LoginRequest): Email và mật khẩu.
         service (AuthService): Service xác thực được inject.
@@ -60,6 +62,7 @@ async def login(
 async def me(user: User = Depends(get_current_user)):
     """API GET /auth/me: xem thông tin tài khoản đang đăng nhập.
 
+    \f
     Input:
         user (User): Người dùng hiện tại lấy từ token.
     Output:

@@ -52,6 +52,7 @@ async def list_categories(
 
     Người không phải ADMIN chỉ thấy danh mục đang hoạt động; ADMIN được lọc theo is_active.
 
+    \f
     Input:
         pagination (PaginationParams): Tham số phân trang.
         keyword (str | None): Từ khóa tìm trong tên và mô tả.
@@ -93,6 +94,7 @@ async def get_category(
 ) -> ApiResponse[CategoryRead]:
     """API GET /categories/{id}: xem chi tiết một danh mục; danh mục đã ngưng hoạt động chỉ ADMIN xem được.
 
+    \f
     Input:
         id (UUID): ID danh mục.
         current_user (User | None): Người dùng hiện tại nếu đã đăng nhập.
@@ -118,6 +120,7 @@ async def create_category(
 ) -> ApiResponse[CategoryRead]:
     """API POST /categories: tạo danh mục mới (chỉ ADMIN).
 
+    \f
     Input:
         data (CategoryCreate): Tên và mô tả danh mục.
         service (CatalogService): Service danh mục/địa điểm được inject.
@@ -144,6 +147,7 @@ async def update_category(
 ) -> ApiResponse[CategoryRead]:
     """API PUT /categories/{id}: cập nhật toàn bộ thông tin danh mục (chỉ ADMIN).
 
+    \f
     Input:
         id (UUID): ID danh mục.
         data (CategoryUpdate): Tên, mô tả và trạng thái mới.
@@ -171,6 +175,7 @@ async def patch_category(
 ) -> ApiResponse[CategoryRead]:
     """API PATCH /categories/{id}: cập nhật một phần thông tin danh mục (chỉ ADMIN).
 
+    \f
     Input:
         id (UUID): ID danh mục.
         data (CategoryPatch): Các trường cần thay đổi.
@@ -197,6 +202,7 @@ async def delete_category(
 ) -> ApiResponse[None]:
     """API DELETE /categories/{id}: xóa vĩnh viễn danh mục chưa được tin nào sử dụng (chỉ ADMIN).
 
+    \f
     Input:
         id (UUID): ID danh mục.
         service (CatalogService): Service danh mục/địa điểm được inject.
@@ -225,6 +231,7 @@ async def list_locations(
 
     Người không phải ADMIN chỉ thấy địa điểm đang hoạt động; ADMIN được lọc theo is_active.
 
+    \f
     Input:
         pagination (PaginationParams): Tham số phân trang.
         keyword (str | None): Từ khóa tìm trong tên và mô tả.
@@ -266,6 +273,7 @@ async def get_location(
 ) -> ApiResponse[LocationRead]:
     """API GET /locations/{id}: xem chi tiết một địa điểm; địa điểm đã ngưng hoạt động chỉ ADMIN xem được.
 
+    \f
     Input:
         id (UUID): ID địa điểm.
         current_user (User | None): Người dùng hiện tại nếu đã đăng nhập.
@@ -291,6 +299,7 @@ async def create_location(
 ) -> ApiResponse[LocationRead]:
     """API POST /locations: tạo địa điểm mới (chỉ ADMIN).
 
+    \f
     Input:
         data (LocationCreate): Tên và mô tả địa điểm.
         service (CatalogService): Service danh mục/địa điểm được inject.
@@ -317,6 +326,7 @@ async def update_location(
 ) -> ApiResponse[LocationRead]:
     """API PUT /locations/{id}: cập nhật toàn bộ thông tin địa điểm (chỉ ADMIN).
 
+    \f
     Input:
         id (UUID): ID địa điểm.
         data (LocationUpdate): Tên, mô tả và trạng thái mới.
@@ -344,6 +354,7 @@ async def patch_location(
 ) -> ApiResponse[LocationRead]:
     """API PATCH /locations/{id}: cập nhật một phần thông tin địa điểm (chỉ ADMIN).
 
+    \f
     Input:
         id (UUID): ID địa điểm.
         data (LocationPatch): Các trường cần thay đổi.
@@ -370,6 +381,7 @@ async def delete_location(
 ) -> ApiResponse[None]:
     """API DELETE /locations/{id}: xóa vĩnh viễn địa điểm chưa được tin nào sử dụng (chỉ ADMIN).
 
+    \f
     Input:
         id (UUID): ID địa điểm.
         service (CatalogService): Service danh mục/địa điểm được inject.

@@ -27,6 +27,7 @@ async def create_handover(
 
     Claim chuyển APPROVED -> COMPLETED, tin nhặt -> RETURNED, tin mất (nếu còn mở) -> RESOLVED.
 
+    \f
     Input:
         data (HandoverCreate): ID claim, hình thức bàn giao và ghi chú.
         admin (User): ADMIN đang thao tác.

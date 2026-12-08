@@ -105,6 +105,7 @@ def build_report_router(
     ):
         """API POST {prefix}: đăng tin mới và tính ghép cặp cho tin đó.
 
+        \f
         Input:
             data (create_schema): Dữ liệu tin.
             user (User): Người đăng tin.
@@ -144,6 +145,7 @@ def build_report_router(
 
         Mặc định chỉ tin OPEN; khi mine=true mặc định mọi trạng thái.
 
+        \f
         Input:
             pagination (PaginationParams): Tham số phân trang.
             user (User | None): Người xem (None nếu chưa đăng nhập hoặc token sai).
@@ -184,6 +186,7 @@ def build_report_router(
     async def get_report(id: UUID, user: OptionalUser, service: Service):
         """API GET {prefix}/{id}: xem chi tiết tin; chủ tin/ADMIN thấy thêm thông tin riêng tư.
 
+        \f
         Input:
             id (UUID): ID tin.
             user (User | None): Người xem.
@@ -207,6 +210,7 @@ def build_report_router(
     ):
         """API PATCH {prefix}/{id}: chủ tin sửa tin còn OPEN, sau đó tính lại ghép cặp.
 
+        \f
         Input:
             id (UUID): ID tin.
             data (patch_schema): Các trường cần sửa.
@@ -231,6 +235,7 @@ def build_report_router(
     async def close_report(id: UUID, user: CurrentUser, service: Service):
         """API POST {prefix}/{id}/close: chủ tin hoặc ADMIN đóng tin còn OPEN.
 
+        \f
         Input:
             id (UUID): ID tin.
             user (User): Người dùng đang đăng nhập.

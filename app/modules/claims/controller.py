@@ -49,6 +49,7 @@ ReadSchema = ClaimPrivate | ClaimPublic
 async def create_claim(data: ClaimCreate, user: CurrentUser, service: Service):
     """API POST /claims: gửi yêu cầu nhận đồ cho một tin nhặt được, kèm bằng chứng.
 
+    \f
     Input:
         data (ClaimCreate): ID tin nhặt, ID tin mất (tùy chọn), lý do và danh sách bằng chứng.
         user (User): Người gửi yêu cầu.
@@ -78,6 +79,7 @@ async def list_claims(
 
     Phạm vi: mine = do tôi gửi, received = trên tin nhặt của tôi, all = toàn bộ (chỉ ADMIN).
 
+    \f
     Input:
         pagination (PaginationParams): Tham số phân trang.
         user (User): Người dùng đang đăng nhập.
@@ -110,6 +112,7 @@ async def list_claims(
 async def get_claim(id: UUID, user: CurrentUser, service: Service):
     """API GET /claims/{id}: xem chi tiết yêu cầu (người gửi, người nhặt hoặc ADMIN).
 
+    \f
     Input:
         id (UUID): ID yêu cầu nhận đồ.
         user (User): Người dùng đang đăng nhập.
@@ -129,6 +132,7 @@ async def get_claim(id: UUID, user: CurrentUser, service: Service):
 async def add_evidence(id: UUID, data: EvidenceCreate, user: CurrentUser, service: Service):
     """API POST /claims/{id}/evidence: người gửi bổ sung bằng chứng khi claim còn PENDING/UNDER_REVIEW.
 
+    \f
     Input:
         id (UUID): ID yêu cầu nhận đồ.
         data (EvidenceCreate): Nội dung bằng chứng và link file (tùy chọn).
@@ -151,6 +155,7 @@ async def add_evidence(id: UUID, data: EvidenceCreate, user: CurrentUser, servic
 async def withdraw_claim(id: UUID, user: CurrentUser, service: Service):
     """API POST /claims/{id}/withdraw: người gửi rút yêu cầu khi còn PENDING/UNDER_REVIEW.
 
+    \f
     Input:
         id (UUID): ID yêu cầu nhận đồ.
         user (User): Người dùng đang đăng nhập.
@@ -169,6 +174,7 @@ async def withdraw_claim(id: UUID, user: CurrentUser, service: Service):
 async def consent_claim(id: UUID, user: CurrentUser, service: Service):
     """API POST /claims/{id}/consent: một bên đồng ý chia sẻ liên hệ; đủ hai bên mới hiện số.
 
+    \f
     Input:
         id (UUID): ID yêu cầu nhận đồ.
         user (User): Người dùng đang đăng nhập.
@@ -192,6 +198,7 @@ async def approve_claim(
 ):
     """API POST /claims/{id}/approve: ADMIN duyệt yêu cầu đang PENDING/UNDER_REVIEW.
 
+    \f
     Input:
         id (UUID): ID yêu cầu nhận đồ.
         admin (User): ADMIN đang thao tác.
@@ -212,6 +219,7 @@ async def approve_claim(
 async def reject_claim(id: UUID, data: ClaimReject, admin: Admin, service: Service):
     """API POST /claims/{id}/reject: ADMIN từ chối yêu cầu, bắt buộc ghi lý do.
 
+    \f
     Input:
         id (UUID): ID yêu cầu nhận đồ.
         data (ClaimReject): Lý do từ chối (review_note).
@@ -232,6 +240,7 @@ async def decline_consent(id: UUID, user: CurrentUser, service: Service):
     """API POST /claims/{id}/consent/decline: từ chối/thu hồi đồng ý chia sẻ liên hệ
     (chỉ khi số chưa được chia sẻ).
 
+    \f
     Input:
         id (UUID): ID yêu cầu nhận đồ.
         user (User): Người dùng đang đăng nhập.
@@ -253,6 +262,7 @@ async def decline_consent(id: UUID, user: CurrentUser, service: Service):
 async def confirm_handover(id: UUID, user: CurrentUser, service: Service):
     """API POST /claims/{id}/handover/confirm: một bên xác nhận đã gặp và giao/nhận đúng đồ.
 
+    \f
     Input:
         id (UUID): ID yêu cầu nhận đồ.
         user (User): Người dùng đang đăng nhập.
@@ -274,6 +284,7 @@ async def confirm_handover(id: UUID, user: CurrentUser, service: Service):
 async def revoke_handover(id: UUID, user: CurrentUser, service: Service):
     """API POST /claims/{id}/handover/revoke: rút xác nhận giao nhận của mình trước khi lập biên bản.
 
+    \f
     Input:
         id (UUID): ID yêu cầu nhận đồ.
         user (User): Người dùng đang đăng nhập.
@@ -298,6 +309,7 @@ async def dispute_handover(
     """API POST /claims/{id}/handover/dispute: báo đã gặp nhưng đồ không khớp; claim bị hủy,
     tin nhặt và tin mất vẫn mở.
 
+    \f
     Input:
         id (UUID): ID yêu cầu nhận đồ.
         data (HandoverDispute): Lý do không khớp.
