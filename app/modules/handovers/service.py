@@ -12,13 +12,37 @@ from app.shared.utils import handle_unique_violation
 
 
 class HandoverService(BaseService):
+    """Service nghiệp vụ bàn giao: lập biên bản và hoàn tất claim trong cùng một transaction."""
     def __init__(self, db: AsyncSession):
+        """Khởi tạo service với ClaimService và repository biên bản bàn giao.
+
+        Input:
+            db (AsyncSession): Session DB của request.
+        Output:
+            None.
+        """
         super().__init__(db)
         self.claim_service = ClaimService(db)
         self.handovers = BaseRepository(db, HandoverRecord)
 
     async def create(self, data: HandoverCreate, admin: User) -> HandoverRead:
-        """Một transaction (get_db rollback nếu lỗi): biên bản + claim + 2 tin + hủy claim khác."""
+        """Lập biên bản bàn giao cho claim APPROVED trong một transaction.
+
+        Gồm: tạo biên bản, chuyển claim sang COMPLETED, cập nhật trạng thái hai tin
+        và hủy các claim khác của tin nhặt (get_db rollback nếu có lỗi).
+        Hình thức IN_PERSON yêu cầu cả hai bên đã xác nhận giao nhận trong ứng dụng.
+
+        Input:
+            data (HandoverCreate): Dữ liệu biên bản.
+            admin (User): ADMIN lập biên bản.
+        Output:
+            HandoverRead: Biên bản bàn giao vừa tạo.
+        Raises:
+            NotFoundError: Claim không tồn tại.
+            ForbiddenError: ADMIN là một bên của claim.
+            ConflictError: Claim không ở trạng thái APPROVED, hai bên chưa cùng xác nhận,
+                hoặc tin đã được bàn giao.
+        """
         claim, found, lost = await self.claim_service.lock_for_decision(
             data.claim_id, admin, {ClaimStatus.APPROVED}
         )

@@ -15,6 +15,19 @@ LOCATIONS = ('Thư viện', 'Giảng đường', 'Căn tin', 'Khu tự học')
 
 
 def main():
+    """Tạo tài khoản ADMIN và các danh mục, địa điểm mẫu từ dòng lệnh.
+
+    Đọc email, họ tên từ tham số --admin-email/--admin-name; hỏi mật khẩu (tối thiểu
+    8 ký tự) hai lần qua getpass. Danh mục/địa điểm đã có thì bỏ qua.
+
+    Input:
+        Không có (đọc tham số dòng lệnh và mật khẩu từ bàn phím).
+    Output:
+        None.
+    Raises:
+        ValueError: Email ADMIN đã tồn tại.
+        SystemExit: Tham số trống, mật khẩu quá ngắn hoặc xác nhận không khớp.
+    """
     parser = argparse.ArgumentParser(description='Khởi tạo Admin, danh mục và địa điểm mẫu')
     parser.add_argument('--admin-email', required=True, help='Email của tài khoản Quản trị viên')
     parser.add_argument('--admin-name', required=True, help='Họ và tên Quản trị viên')

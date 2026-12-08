@@ -20,6 +20,14 @@ async def register(
     data: RegisterRequest,
     service: AuthService = Depends(get_service(AuthService)),
 ):
+    """API POST /auth/register: đăng ký tài khoản mới với vai trò USER.
+
+    Input:
+        data (RegisterRequest): Email, mật khẩu, họ tên và số điện thoại (tùy chọn).
+        service (AuthService): Service xác thực được inject.
+    Output:
+        ApiResponse[UserRead]: Thông tin tài khoản vừa tạo (HTTP 201).
+    """
     user = await service.register(data)
     return ApiResponse(message="Đăng ký thành công", data=UserRead.model_validate(user))
 
@@ -33,6 +41,14 @@ async def login(
     data: LoginRequest,
     service: AuthService = Depends(get_service(AuthService)),
 ):
+    """API POST /auth/login: đăng nhập bằng email và mật khẩu.
+
+    Input:
+        data (LoginRequest): Email và mật khẩu.
+        service (AuthService): Service xác thực được inject.
+    Output:
+        ApiResponse[TokenData]: Access token JWT và loại token.
+    """
     return ApiResponse(message="Đăng nhập thành công", data=await service.login(data))
 
 
@@ -42,4 +58,11 @@ async def login(
     summary="Xem thông tin tài khoản đang đăng nhập",
 )
 async def me(user: User = Depends(get_current_user)):
+    """API GET /auth/me: xem thông tin tài khoản đang đăng nhập.
+
+    Input:
+        user (User): Người dùng hiện tại lấy từ token.
+    Output:
+        ApiResponse[UserRead]: Thông tin tài khoản.
+    """
     return ApiResponse(data=UserRead.model_validate(user))

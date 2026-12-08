@@ -11,6 +11,13 @@ depends_on = None
 
 
 def upgrade():
+    """Thêm các cột xác nhận/tranh chấp bàn giao vào claims cùng khóa ngoại và ràng buộc CHECK.
+
+    Input:
+        Không có.
+    Output:
+        None.
+    """
     # Nullable, no default: existing claims start unconfirmed and undisputed.
     op.execute(
         'ALTER TABLE public.claims '
@@ -31,6 +38,13 @@ def upgrade():
 
 
 def downgrade():
+    """Xóa các ràng buộc và cột xác nhận/tranh chấp bàn giao khỏi claims.
+
+    Input:
+        Không có.
+    Output:
+        None.
+    """
     op.execute(
         'ALTER TABLE public.claims '
         'DROP CONSTRAINT IF EXISTS ck_claim_dispute_complete, '

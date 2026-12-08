@@ -25,6 +25,14 @@ Pagination = Annotated[PaginationParams, Depends(get_pagination)]
 
 @router.get("/stats", summary="Thống kê tin mất / tin nhặt / match HIGH / claim / bàn giao")
 async def get_stats(service: Service) -> ApiResponse[StatsRead]:
+    """API GET /admin/stats: thống kê số lượng tin mất, tin nhặt, claim theo trạng thái,
+    số match HIGH và số biên bản bàn giao (chỉ ADMIN).
+
+    Input:
+        service (AdminService): Service thống kê được inject.
+    Output:
+        ApiResponse[StatsRead]: Envelope chứa các số liệu thống kê.
+    """
     return ApiResponse(data=await service.stats())
 
 
@@ -36,6 +44,17 @@ async def list_matches(
     sort: MatchSort = "score",
     order: SortOrder = SortOrder.DESC,
 ) -> PaginatedResponse[AdminMatchRead]:
+    """API GET /admin/matches: danh sách match có lọc theo mức, sắp xếp và phân trang (chỉ ADMIN).
+
+    Input:
+        pagination (PaginationParams): Tham số trang và kích thước trang.
+        service (AdminService): Service thống kê được inject.
+        level (MatchLevel | None): Lọc theo mức HIGH/MEDIUM/LOW; None để lấy tất cả.
+        sort (MatchSort): Cột sắp xếp, "score" hoặc "calculated_at".
+        order (SortOrder): Chiều sắp xếp asc/desc.
+    Output:
+        PaginatedResponse[AdminMatchRead]: Trang danh sách match kèm metadata phân trang.
+    """
     return PaginatedResponse(
         data=await service.list_matches(pagination, level, sort, order)
     )
@@ -49,6 +68,17 @@ async def list_handovers(
     verified_by: UUID | None = None,
     order: SortOrder = SortOrder.DESC,
 ) -> PaginatedResponse[HandoverRead]:
+    """API GET /admin/handovers: danh sách biên bản bàn giao có lọc và phân trang (chỉ ADMIN).
+
+    Input:
+        pagination (PaginationParams): Tham số trang và kích thước trang.
+        service (AdminService): Service thống kê được inject.
+        method (HandoverMethod | None): Lọc theo hình thức bàn giao.
+        verified_by (UUID | None): Lọc theo ADMIN đã xác nhận bàn giao.
+        order (SortOrder): Chiều sắp xếp theo thời điểm bàn giao.
+    Output:
+        PaginatedResponse[HandoverRead]: Trang danh sách biên bản bàn giao.
+    """
     return PaginatedResponse(
         data=await service.list_handovers(pagination, method, verified_by, order)
     )

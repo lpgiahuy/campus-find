@@ -4,14 +4,33 @@ from app.db.base import Base
 
 
 def uuid_pk():
+    """Tạo cột khóa chính UUID do PostgreSQL sinh (gen_random_uuid()).
+
+    Input:
+        Không có.
+    Output:
+        Column: Cột SQLAlchemy kiểu UUID làm primary key.
+    """
     return Column(UUID(as_uuid=True), primary_key=True, server_default=text('gen_random_uuid()'))
 
 
 def timestamp():
+    """Tạo cột thời gian có múi giờ, mặc định là thời điểm hiện tại phía DB.
+
+    Input:
+        Không có.
+    Output:
+        Column: Cột SQLAlchemy DateTime(timezone=True), NOT NULL, default now().
+    """
     return Column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
 class User(Base):
+    """Bảng users: tài khoản người dùng (sinh viên/cán bộ hoặc ADMIN).
+
+    Lưu email (duy nhất, không phân biệt hoa thường), hash mật khẩu, họ tên,
+    vai trò, số điện thoại liên hệ và trạng thái hoạt động.
+    """
     __tablename__ = 'users'
     id = uuid_pk()
     email = Column(String(320), nullable=False)
@@ -26,6 +45,10 @@ class User(Base):
 
 
 class Category(Base):
+    """Bảng categories: danh mục loại đồ vật (ví ví, điện thoại, thẻ sinh viên, ...).
+
+    Tên duy nhất không phân biệt hoa thường; is_active=False để ẩn mà không xóa dữ liệu cũ.
+    """
     __tablename__ = 'categories'
     id = uuid_pk()
     name = Column(String(100), nullable=False)
@@ -35,6 +58,10 @@ class Category(Base):
 
 
 class Location(Base):
+    """Bảng locations: địa điểm trong khuôn viên trường nơi đồ bị mất hoặc được nhặt.
+
+    Tên duy nhất không phân biệt hoa thường; is_active=False để ẩn mà không xóa dữ liệu cũ.
+    """
     __tablename__ = 'locations'
     id = uuid_pk()
     name = Column(String(150), nullable=False)
@@ -44,6 +71,11 @@ class Location(Base):
 
 
 class LostReport(Base):
+    """Bảng lost_reports: tin báo mất đồ do người dùng đăng.
+
+    Gồm danh mục, địa điểm, tên đồ, màu, thời điểm mất, mô tả công khai,
+    đặc điểm nhận dạng riêng tư và trạng thái OPEN/RESOLVED/CLOSED.
+    """
     __tablename__ = 'lost_reports'
     id = uuid_pk()
     user_id = Column(UUID(as_uuid=True), ForeignKey('users.id', ondelete='RESTRICT', name='fk_lost_user'), nullable=False)
@@ -62,6 +94,11 @@ class LostReport(Base):
 
 
 class FoundReport(Base):
+    """Bảng found_reports: tin báo nhặt được đồ do người dùng đăng.
+
+    Gồm danh mục, địa điểm, tên đồ, màu, thời điểm nhặt, mô tả công khai,
+    đặc điểm riêng tư, ghi chú nơi cất giữ và trạng thái OPEN/RETURNED/CLOSED.
+    """
     __tablename__ = 'found_reports'
     id = uuid_pk()
     user_id = Column(UUID(as_uuid=True), ForeignKey('users.id', ondelete='RESTRICT', name='fk_found_user'), nullable=False)
@@ -81,6 +118,11 @@ class FoundReport(Base):
 
 
 class Match(Base):
+    """Bảng matches: kết quả ghép cặp giữa một tin mất và một tin nhặt.
+
+    Lưu điểm tương đồng (0-100), chi tiết điểm từng tiêu chí, phiên bản thuật toán
+    và các mốc thông báo/đã xem của từng phía.
+    """
     __tablename__ = 'matches'
     id = uuid_pk()
     lost_report_id = Column(UUID(as_uuid=True), ForeignKey('lost_reports.id', ondelete='RESTRICT', name='fk_match_lost'), nullable=False)
@@ -97,6 +139,11 @@ class Match(Base):
 
 
 class Claim(Base):
+    """Bảng claims: yêu cầu nhận lại đồ của người mất đối với một tin nhặt được.
+
+    Theo dõi trạng thái xét duyệt, đồng ý chia sẻ liên hệ của hai bên,
+    xác nhận bàn giao trực tiếp và tranh chấp bàn giao.
+    """
     __tablename__ = 'claims'
     id = uuid_pk()
     found_report_id = Column(UUID(as_uuid=True), ForeignKey('found_reports.id', ondelete='RESTRICT', name='fk_claim_found'), nullable=False)
@@ -119,6 +166,7 @@ class Claim(Base):
 
 
 class ClaimEvidence(Base):
+    """Bảng claim_evidence: bằng chứng người yêu cầu bổ sung để chứng minh quyền sở hữu."""
     __tablename__ = 'claim_evidence'
     id = uuid_pk()
     claim_id = Column(UUID(as_uuid=True), ForeignKey('claims.id', ondelete='RESTRICT', name='fk_evidence_claim'), nullable=False)
@@ -129,6 +177,10 @@ class ClaimEvidence(Base):
 
 
 class HandoverRecord(Base):
+    """Bảng handover_records: biên bản bàn giao đồ cho một claim đã được duyệt.
+
+    Mỗi claim có tối đa một biên bản; ghi người xác nhận, thời điểm và hình thức bàn giao.
+    """
     __tablename__ = 'handover_records'
     id = uuid_pk()
     claim_id = Column(UUID(as_uuid=True), ForeignKey('claims.id', ondelete='RESTRICT', name='fk_handover_claim'), nullable=False, unique=True)

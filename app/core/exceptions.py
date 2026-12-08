@@ -19,6 +19,16 @@ class AppException(Exception):
         code: str = "INTERNAL_SERVER_ERROR",
         details: Any | None = None,
     ):
+        """Khởi tạo lỗi ứng dụng với thông điệp, HTTP status và mã lỗi.
+
+        Input:
+            message (str): Thông điệp lỗi hiển thị cho người dùng.
+            status_code (int): Mã HTTP trả về, mặc định 500.
+            code (str): Mã lỗi định danh, ví dụ "RESOURCE_NOT_FOUND".
+            details (Any | None): Thông tin bổ sung (tùy chọn).
+        Output:
+            None.
+        """
         super().__init__(message)
         self.message = message
         self.status_code = status_code
@@ -32,6 +42,14 @@ class NotFoundError(AppException):
     def __init__(
         self, message: str = "Tài nguyên không tồn tại", details: Any | None = None
     ):
+        """Khởi tạo lỗi 404 khi không tìm thấy tài nguyên.
+
+        Input:
+            message (str): Thông điệp lỗi.
+            details (Any | None): Thông tin bổ sung (tùy chọn).
+        Output:
+            None.
+        """
         super().__init__(
             message=message,
             status_code=status.HTTP_404_NOT_FOUND,
@@ -46,6 +64,14 @@ class UnauthorizedError(AppException):
     def __init__(
         self, message: str = "Yêu cầu xác thực tài khoản", details: Any | None = None
     ):
+        """Khởi tạo lỗi 401 khi chưa đăng nhập hoặc token không hợp lệ.
+
+        Input:
+            message (str): Thông điệp lỗi.
+            details (Any | None): Thông tin bổ sung (tùy chọn).
+        Output:
+            None.
+        """
         super().__init__(
             message=message,
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -62,6 +88,14 @@ class ForbiddenError(AppException):
         message: str = "Bạn không có quyền thực hiện hành động này",
         details: Any | None = None,
     ):
+        """Khởi tạo lỗi 403 khi người dùng không có quyền thực hiện thao tác.
+
+        Input:
+            message (str): Thông điệp lỗi.
+            details (Any | None): Thông tin bổ sung (tùy chọn).
+        Output:
+            None.
+        """
         super().__init__(
             message=message,
             status_code=status.HTTP_403_FORBIDDEN,
@@ -76,6 +110,14 @@ class ConflictError(AppException):
     def __init__(
         self, message: str = "Dữ liệu bị xung đột", details: Any | None = None
     ):
+        """Khởi tạo lỗi 409 khi dữ liệu bị xung đột (trùng lặp, sai trạng thái).
+
+        Input:
+            message (str): Thông điệp lỗi.
+            details (Any | None): Thông tin bổ sung (tùy chọn).
+        Output:
+            None.
+        """
         super().__init__(
             message=message,
             status_code=status.HTTP_409_CONFLICT,
@@ -92,6 +134,14 @@ class BusinessLogicError(AppException):
         message: str = "Yêu cầu vi phạm quy tắc nghiệp vụ",
         details: Any | None = None,
     ):
+        """Khởi tạo lỗi 400 khi yêu cầu vi phạm quy tắc nghiệp vụ.
+
+        Input:
+            message (str): Thông điệp lỗi.
+            details (Any | None): Thông tin bổ sung (tùy chọn).
+        Output:
+            None.
+        """
         super().__init__(
             message=message,
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -101,10 +151,24 @@ class BusinessLogicError(AppException):
 
 
 def register_exception_handlers(app: FastAPI) -> None:
-    """Đăng ký các bộ xử lý ngoại lệ tập trung chuẩn hóa định dạng JSON phản hồi."""
+    """Đăng ký các bộ xử lý ngoại lệ tập trung để mọi lỗi trả về cùng định dạng JSON.
+
+    Input:
+        app (FastAPI): Ứng dụng cần đăng ký handler.
+    Output:
+        None.
+    """
 
     @app.exception_handler(AppException)
     async def app_exception_handler(_: Request, exc: AppException) -> JSONResponse:
+        """Chuyển AppException (và lớp con) thành response lỗi chuẩn.
+
+        Input:
+            _ (Request): Request gây lỗi (không dùng).
+            exc (AppException): Lỗi nghiệp vụ được ném ra.
+        Output:
+            JSONResponse: {"success": false, "error": {code, message, details}} với status của lỗi.
+        """
         return JSONResponse(
             status_code=exc.status_code,
             content={
@@ -121,6 +185,14 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def validation_exception_handler(
         _: Request, exc: RequestValidationError
     ) -> JSONResponse:
+        """Chuẩn hóa lỗi validation của Pydantic/FastAPI thành response 422.
+
+        Input:
+            _ (Request): Request gây lỗi (không dùng).
+            exc (RequestValidationError): Lỗi validation chứa danh sách trường sai.
+        Output:
+            JSONResponse: Response 422 với mã VALIDATION_ERROR và danh sách {field, message, type}.
+        """
         # Chuẩn hóa lỗi validation từ Pydantic
         errors = []
         for err in exc.errors():
@@ -147,6 +219,14 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(HTTPException)
     async def http_exception_handler(_: Request, exc: HTTPException) -> JSONResponse:
+        """Chuyển HTTPException của Starlette thành response lỗi chuẩn, Việt hóa thông điệp mặc định.
+
+        Input:
+            _ (Request): Request gây lỗi (không dùng).
+            exc (HTTPException): Lỗi HTTP (404, 405, 401, ...).
+        Output:
+            JSONResponse: Response với mã "HTTP_<status>" và thông điệp tiếng Việt.
+        """
         message = exc.detail if isinstance(exc.detail, str) else "Yêu cầu không hợp lệ"
         if message == "Not Found":
             message = "Không tìm thấy đường dẫn hoặc tài nguyên yêu cầu"
@@ -174,6 +254,14 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(_: Request, exc: Exception) -> JSONResponse:
+        """Bắt mọi lỗi chưa được xử lý, ghi log và trả về 500 mà không lộ chi tiết nội bộ.
+
+        Input:
+            _ (Request): Request gây lỗi (không dùng).
+            exc (Exception): Lỗi bất kỳ.
+        Output:
+            JSONResponse: Response 500 với mã INTERNAL_SERVER_ERROR.
+        """
         logger.exception(f"Đã xảy ra lỗi hệ thống chưa được xử lý: {exc}")
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

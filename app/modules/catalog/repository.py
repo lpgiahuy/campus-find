@@ -7,7 +7,15 @@ from app.shared.utils import escape_like_term
 
 
 class CategoryRepository(BaseRepository[Category]):
+    """Repository truy cập bảng categories: CRUD cơ bản và tìm kiếm/lọc danh sách danh mục."""
     def __init__(self, db: AsyncSession):
+        """Khởi tạo repository cho model Category.
+
+        Input:
+            db (AsyncSession): Session DB.
+        Output:
+            None.
+        """
         super().__init__(db, Category)
 
     async def list_categories(
@@ -17,6 +25,16 @@ class CategoryRepository(BaseRepository[Category]):
         offset: int = 0,
         limit: int = 20,
     ) -> tuple[list[Category], int]:
+        """Tìm kiếm và lọc danh mục, sắp xếp theo tên tăng dần, có phân trang.
+
+        Input:
+            keyword (str | None): Từ khóa tìm trong tên và mô tả (ILIKE).
+            is_active (bool | None): Lọc theo trạng thái; None để lấy tất cả.
+            offset (int): Số bản ghi bỏ qua.
+            limit (int): Số bản ghi tối đa.
+        Output:
+            tuple[list[Category], int]: (danh sách danh mục của trang, tổng số khớp bộ lọc).
+        """
         stmt = select(Category)
         count_stmt = select(func.count()).select_from(Category)
 
@@ -41,7 +59,15 @@ class CategoryRepository(BaseRepository[Category]):
 
 
 class LocationRepository(BaseRepository[Location]):
+    """Repository truy cập bảng locations: CRUD cơ bản và tìm kiếm/lọc danh sách địa điểm."""
     def __init__(self, db: AsyncSession):
+        """Khởi tạo repository cho model Location.
+
+        Input:
+            db (AsyncSession): Session DB.
+        Output:
+            None.
+        """
         super().__init__(db, Location)
 
     async def list_locations(
@@ -51,6 +77,16 @@ class LocationRepository(BaseRepository[Location]):
         offset: int = 0,
         limit: int = 20,
     ) -> tuple[list[Location], int]:
+        """Tìm kiếm và lọc địa điểm, sắp xếp theo tên tăng dần, có phân trang.
+
+        Input:
+            keyword (str | None): Từ khóa tìm trong tên và mô tả (ILIKE).
+            is_active (bool | None): Lọc theo trạng thái; None để lấy tất cả.
+            offset (int): Số bản ghi bỏ qua.
+            limit (int): Số bản ghi tối đa.
+        Output:
+            tuple[list[Location], int]: (danh sách địa điểm của trang, tổng số khớp bộ lọc).
+        """
         stmt = select(Location)
         count_stmt = select(func.count()).select_from(Location)
 

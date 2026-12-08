@@ -24,6 +24,14 @@ TABLES = ('users', 'categories', 'locations', 'lost_reports', 'found_reports',
 
 
 def connect(url, database=None):
+    """Mở kết nối psycopg2 tới PostgreSQL theo URL cấu hình.
+
+    Input:
+        url (sqlalchemy.engine.URL): URL kết nối đã parse từ DATABASE_URL.
+        database (str | None): Tên database cần kết nối; None để dùng database trong url.
+    Output:
+        psycopg2.extensions.connection: Kết nối DB mới.
+    """
     return psycopg2.connect(
         host=url.host or 'localhost', port=url.port or 5432,
         user=url.username, password=url.password,
@@ -32,6 +40,13 @@ def connect(url, database=None):
 
 
 def create_database_if_missing(url):
+    """Tạo database nếu chưa tồn tại (kết nối qua database "postgres" ở chế độ autocommit).
+
+    Input:
+        url (sqlalchemy.engine.URL): URL kết nối, lấy tên database cần tạo.
+    Output:
+        None.
+    """
     # CREATE DATABASE không chạy trong transaction nên cần autocommit.
     conn = connect(url, 'postgres')
     conn.autocommit = True
@@ -48,11 +63,25 @@ def create_database_if_missing(url):
 
 
 def run_migrations():
+    """Chạy alembic upgrade head để tạo/cập nhật bảng.
+
+    Input:
+        Không có.
+    Output:
+        None.
+    """
     command.upgrade(Config(str(ROOT / 'alembic.ini')), 'head')
     print('[2/3] Đã tạo/cập nhật bảng (alembic upgrade head).')
 
 
 def demo_sql():
+    """Đọc db/demo_data.sql và bỏ các lệnh chỉ psql hoặc PostgreSQL 17 hiểu.
+
+    Input:
+        Không có.
+    Output:
+        str: Nội dung SQL nạp được trên mọi bản PostgreSQL mà không cần psql.
+    """
     # Bỏ lệnh riêng của psql (\restrict ...) và SET chỉ có từ PostgreSQL 17,
     # để file nạp được trên mọi bản PostgreSQL mà không cần psql.
     lines = DEMO_FILE.read_text(encoding='utf-8').splitlines()
@@ -63,6 +92,18 @@ def demo_sql():
 
 
 def load_demo(url, reset):
+    """Nạp dữ liệu demo trong một transaction (lỗi thì không nạp dở dang).
+
+    Tạm tắt trigger nghiệp vụ vì dữ liệu là kết quả cuối; khóa ngoại vẫn được kiểm tra.
+
+    Input:
+        url (sqlalchemy.engine.URL): URL kết nối database demo.
+        reset (bool): True để xóa toàn bộ dữ liệu hiện có trước khi nạp.
+    Output:
+        None.
+    Raises:
+        SystemExit: Database đã có dữ liệu mà không truyền --reset.
+    """
     conn = connect(url)
     try:
         with conn, conn.cursor() as cur:  # một transaction: lỗi thì không nạp dở dang
@@ -90,6 +131,15 @@ def load_demo(url, reset):
 
 
 def main():
+    """Điểm vào của script: tạo database, chạy migration và nạp dữ liệu demo.
+
+    Input:
+        Không có (đọc tham số --reset từ dòng lệnh và DATABASE_URL từ .env).
+    Output:
+        None.
+    Raises:
+        SystemExit: Không kết nối được PostgreSQL.
+    """
     parser = argparse.ArgumentParser(description='Tạo database, chạy migration và nạp dữ liệu demo')
     parser.add_argument('--reset', action='store_true', help='Xoá toàn bộ dữ liệu hiện có trước khi nạp')
     args = parser.parse_args()
