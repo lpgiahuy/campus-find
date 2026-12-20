@@ -9,8 +9,20 @@ from app.modules.matching.controller import notifications_router
 from app.modules.matching.controller import router as matching_router
 from app.modules.reports.controller import found_reports_router, lost_reports_router
 from app.modules.users.controller import router as users_router
+from app.shared.schemas import ApiErrorResponse
 
-api_v1_router = APIRouter()
+# Một mục "4XX" thay cho mẫu 422 mặc định của FastAPI, vốn khác với lỗi app thật sự trả về.
+api_v1_router = APIRouter(
+    responses={
+        "4XX": {
+            "model": ApiErrorResponse,
+            "description": (
+                "Lỗi: 400 sai quy tắc nghiệp vụ, 401 chưa đăng nhập, 403 không có quyền, "
+                "404 không tồn tại, 409 xung đột / sai trạng thái, 422 dữ liệu không hợp lệ"
+            ),
+        }
+    }
+)
 api_v1_router.include_router(auth_router)
 api_v1_router.include_router(categories_router)
 api_v1_router.include_router(locations_router)

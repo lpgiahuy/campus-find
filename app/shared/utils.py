@@ -34,6 +34,21 @@ def normalize_vietnamese_text(text: str, preserve_newlines: bool = False) -> str
     return re.sub(r"\s+", " ", normalized).strip()
 
 
+def reject_null(value):
+    """Chặn null cho trường bắt buộc khi PATCH; không gửi trường thì vẫn là không đổi.
+
+    Input:
+        value: Giá trị người dùng gửi.
+    Output:
+        Giá trị nguyên vẹn nếu khác None.
+    Raises:
+        ValueError: value là None.
+    """
+    if value is None:
+        raise ValueError("Trường bắt buộc, không được để null")
+    return value
+
+
 def escape_like_term(term: str) -> str:
     """Escape các ký tự đặc biệt của LIKE/ILIKE (dấu gạch chéo ngược, %, _) để tìm kiếm theo nghĩa đen.
 

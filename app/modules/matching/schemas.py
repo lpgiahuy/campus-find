@@ -130,7 +130,7 @@ class MatchScoreResult(BaseSchema):
         description="Tổng điểm tương đồng có trọng số trên thang [0.0, 100.0]",
     )
     level: MatchLevel = Field(
-        description="Phân loại mức độ tương đồng: HIGH (≥80), MEDIUM (60-79), LOW (<60)",
+        description="Phân loại mức độ tương đồng: HIGH (≥80), MEDIUM (60-79), LOW (<60 hoặc điểm tên dưới 50)",
     )
     reasons: list[str] = Field(
         description="Danh sách lý do giải thích cho từng tiêu chí đạt/chưa đạt",
@@ -193,7 +193,7 @@ class MatchScoreRequest(BaseSchema):
 
 
 class MatchRead(BaseSchema):
-    """Một match đã lưu, nhìn từ phía chủ tin nguồn (#12)."""
+    """Một match đã lưu, nhìn từ phía chủ tin nguồn."""
 
     id: UUID
     score: float = Field(ge=0.0, le=100.0, description="Điểm tổng 0–100")
@@ -201,7 +201,7 @@ class MatchRead(BaseSchema):
         description="HIGH (≥80) hoặc MEDIUM (60–79); LOW không được lưu"
     )
     score_breakdown: dict[str, Any] = Field(
-        description="Điểm thành phần từ scorer (#11)"
+        description="Điểm thành phần của 5 tiêu chí"
     )
     algorithm_version: str
     calculated_at: datetime
@@ -209,7 +209,7 @@ class MatchRead(BaseSchema):
         description="Lúc báo cho phía người xem (match HIGH); null = chưa báo"
     )
     seen_at: datetime | None = Field(
-        description="Lúc chủ tin xem lần đầu; null ở lần xem này = match mới"
+        description="Lúc chủ tin xem lần đầu; null khi đã có notified_at = match mới. Match MEDIUM không thông báo nên luôn null"
     )
     report: LostReportPublic | FoundReportPublic = Field(
         description="Tin phía bên kia (chỉ dữ liệu công khai)"

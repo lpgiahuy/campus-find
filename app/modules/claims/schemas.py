@@ -54,7 +54,7 @@ class EvidenceCreate(BaseSchema):
 
 class ClaimCreate(BaseSchema):
     """Schema tạo yêu cầu nhận đồ: ID tin nhặt, ID tin mất (tùy chọn), lý do
-    và tối đa MAX_EVIDENCE bằng chứng.
+    và tối đa 10 bằng chứng.
     """
     model_config = ConfigDict(extra="forbid")
 

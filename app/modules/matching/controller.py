@@ -3,7 +3,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Body, Depends, Path, status
 
 from app.core.dependencies import get_current_user, get_service
 from app.db.models import User
@@ -19,6 +19,7 @@ from app.modules.matching.schemas import (
     NotificationRead,
 )
 from app.modules.matching.service import MatchingService
+from app.shared import examples
 from app.shared.schemas import ApiResponse
 
 router = APIRouter(prefix="/matching", tags=["Matching"])
@@ -34,11 +35,12 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
     summary="Kiểm tra độ tương đồng mờ giữa hai chuỗi (Fuzzy String Matching)",
     description=(
         "So khớp mờ chuỗi ký tự kết hợp Levenshtein và Token Similarity, "
-        "tự động chuẩn hóa dấu tiếng Việt và thay thế từ đồng nghĩa."
+        "tự động bỏ dấu tiếng Việt. Chỉ thay từ đồng nghĩa khi gửi `alias_type` "
+        "là `item` (tên đồ) hoặc `color` (màu)."
     ),
 )
 def check_similarity(
-    payload: FuzzyCheckRequest,
+    payload: Annotated[FuzzyCheckRequest, Body(examples=[examples.SIMILARITY])],
 ) -> ApiResponse[FuzzySimilarityResult]:
     """API POST /matching/similarity: thử nghiệm độ tương đồng mờ giữa hai chuỗi văn bản.
 
@@ -68,11 +70,12 @@ def check_similarity(
         "Tính toán điểm tương đồng trên thang 0–100 kết hợp 5 tiêu chí: "
         "Tên (35%), Danh mục (25%), Màu sắc (15%), Địa điểm (15%), Thời gian (10%). "
         "Trả về chi tiết điểm thành phần (breakdown), lý do giải trình (reasons), "
-        "và phân loại ngưỡng HIGH (≥80), MEDIUM (60–79), LOW (<60)."
+        "và phân loại ngưỡng HIGH (≥80), MEDIUM (60–79), LOW (<60). "
+        "Điểm tên dưới 50 thì luôn là LOW."
     ),
 )
 def calculate_score(
-    payload: MatchScoreRequest,
+    payload: Annotated[MatchScoreRequest, Body(examples=[examples.SCORE])],
 ) -> ApiResponse[MatchScoreResult]:
     """API POST /matching/score: tính điểm tương đồng có trọng số giữa tin mất và tin nhặt.
 
@@ -97,12 +100,13 @@ def calculate_score(
     description=(
         "`side`: `lost` (tin mất) hoặc `found` (tin nhặt). Lọc ứng viên, chấm điểm, "
         "lưu các cặp MEDIUM/HIGH và xóa cặp không còn đạt. Match HIGH được đánh dấu "
-        "thông báo cho cả hai bên. Chủ tin gọi thì cũng tính là đã xem danh sách "
-        "(như GET)."
+        "thông báo cho cả hai bên. Đăng hoặc sửa tin đã tự chạy bước này."
     ),
 )
 async def recalculate_matches(
-    side: Side, report_id: UUID, user: CurrentUser, service: Service
+    side: Annotated[Side, Path(json_schema_extra={"example": "lost"})],
+    report_id: Annotated[UUID, Path(json_schema_extra={"example": examples.LOST_ID})],
+    user: CurrentUser, service: Service
 ):
     """API POST /matching/{side}/{report_id}/recalculate: tính lại match cho một tin còn OPEN
     (chủ tin hoặc ADMIN).
@@ -128,11 +132,14 @@ async def recalculate_matches(
     summary="Danh sách match đã lưu của một tin (chủ tin hoặc ADMIN)",
     description=(
         "Chỉ hiện match có tin bên kia còn OPEN, điểm giảm dần. Chủ tin xem → "
-        "các match đã thông báo được đánh dấu đã xem (`seen_at` = null nghĩa là mới)."
+        "các match HIGH đã thông báo được đánh dấu đã xem (có `notified_at` mà "
+        "`seen_at` = null nghĩa là mới)."
     ),
 )
 async def list_matches(
-    side: Side, report_id: UUID, user: CurrentUser, service: Service
+    side: Annotated[Side, Path(json_schema_extra={"example": "lost"})],
+    report_id: Annotated[UUID, Path(json_schema_extra={"example": examples.LOST_ID})],
+    user: CurrentUser, service: Service
 ):
     """API GET /matching/{side}/{report_id}: danh sách match đã lưu của một tin (chủ tin hoặc ADMIN).
 
@@ -176,7 +183,7 @@ async def list_unread_notifications(user: CurrentUser, service: Service):
     summary="Đánh dấu đã đọc thông báo của một match (idempotent)",
 )
 async def mark_notification_read(
-    match_id: UUID, user: CurrentUser, service: Service
+    match_id: Annotated[UUID, Path(json_schema_extra={"example": examples.MATCH_ID})], user: CurrentUser, service: Service
 ) -> None:
     """API POST /notifications/{match_id}/read: đánh dấu đã đọc thông báo của một match (idempotent).
 

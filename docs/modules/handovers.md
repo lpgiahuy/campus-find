@@ -50,7 +50,7 @@ sequenceDiagram
     C-->>H: claim, found, lost (đã kiểm tra quyền và trạng thái)
     H->>H: IN_PERSON? cần đủ hai xác nhận
     H->>DB: INSERT handover_records (trigger kiểm tra lần nữa)
-    H->>C: complete(claim, found, lost)
+    H->>C: complete(claim, found, lost, admin)
     C->>DB: claim=COMPLETED, found=RETURNED, lost=RESOLVED
     C->>DB: các claim khác còn sống → CANCELLED
     H-->>AD: HandoverRead
@@ -64,7 +64,7 @@ sequenceDiagram
 | Claim được bàn giao | `APPROVED` | `COMPLETED` |
 | Tin nhặt | `OPEN` | `RETURNED` |
 | Tin mất liên kết (nếu có) | `OPEN` | `RESOLVED` (tin đã `CLOSED` thì giữ nguyên) |
-| Các claim khác **cùng tin nhặt** hoặc **cùng tin mất** đang `PENDING`/`UNDER_REVIEW`/`APPROVED` | | `CANCELLED`, `review_note = "Vật đã được bàn giao cho yêu cầu khác"` |
+| Các claim khác **cùng tin nhặt** hoặc **cùng tin mất** đang `PENDING`/`UNDER_REVIEW`/`APPROVED` | | `CANCELLED`, `reviewed_by` = ADMIN, `review_note = "Vật đã được bàn giao cho yêu cầu khác"` |
 
 Sau đó các tin không còn `OPEN`, nên tự biến mất khỏi danh sách mặc định, khỏi kết quả matching và khỏi thông báo.
 

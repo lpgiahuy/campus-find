@@ -1,10 +1,10 @@
 """Reports Controller."""
 
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Body, Depends, Path, Query, status
 
 from app.core.dependencies import (
     get_current_user,
@@ -31,6 +31,7 @@ from app.modules.reports.service import (
     ReportService,
     is_owner_or_admin,
 )
+from app.shared import examples
 from app.shared.enums import FoundReportStatus, LostReportStatus, SortOrder
 from app.shared.schemas import (
     ApiResponse,
@@ -53,6 +54,10 @@ def build_report_router(
     public_schema: type[BaseSchema],
     private_schema: type[BaseSchema],
     status_enum: type[StrEnum],
+    create_example: dict[str, Any],
+    patch_example: dict[str, Any],
+    id_example: str,
+    close_id_example: str,
 ) -> APIRouter:
     """Tạo router cho tin mất hoặc tin nhặt; hai loại tin có cùng 5 endpoint, chỉ khác schema/service.
 
@@ -69,6 +74,10 @@ def build_report_router(
         public_schema (type[BaseSchema]): Schema trả về cho người xem thường.
         private_schema (type[BaseSchema]): Schema trả về cho chủ tin/ADMIN.
         status_enum (type[StrEnum]): Enum trạng thái của loại tin.
+        create_example (dict[str, Any]): Body mẫu trên Swagger khi tạo tin.
+        patch_example (dict[str, Any]): Body mẫu trên Swagger khi sửa tin.
+        id_example (str): ID tin mẫu trên Swagger.
+        close_id_example (str): ID tin mẫu cho API đóng tin.
     Output:
         APIRouter: Router đã đăng ký đủ 5 endpoint.
     """
@@ -79,6 +88,7 @@ def build_report_router(
     CurrentUser = Annotated[User, Depends(get_current_user)]
     # Xem danh sách / chi tiết không cần đăng nhập; token sai coi như khách.
     OptionalUser = Annotated[User | None, Depends(get_optional_current_user)]
+    ReportId = Annotated[UUID, Path(json_schema_extra={"example": id_example})]
     # Dữ liệu công khai thiếu field riêng tư (không có default) nên chỉ khớp Public.
     ReadSchema = private_schema | public_schema
 
@@ -99,9 +109,13 @@ def build_report_router(
         response_model=ApiResponse[private_schema],
         status_code=status.HTTP_201_CREATED,
         summary=f"Đăng {label.lower()}",
+        description="Đăng tin mới và tự động tính ghép cặp (match) cho tin đó.",
     )
     async def create_report(
-        data: create_schema, user: CurrentUser, service: Service, matching: Matching
+        data: Annotated[create_schema, Body(examples=[create_example])],
+        user: CurrentUser,
+        service: Service,
+        matching: Matching,
     ):
         """API POST {prefix}: đăng tin mới và tính ghép cặp cho tin đó.
 
@@ -125,6 +139,7 @@ def build_report_router(
         "",
         response_model=PaginatedResponse[ReadSchema],
         summary=f"Danh sách {label.lower()} (riêng tư với tin của mình / ADMIN)",
+        description="Không bắt buộc đăng nhập. Mặc định chỉ tin OPEN; khi `mine=true` mặc định mọi trạng thái.",
     )
     async def list_reports(
         pagination: Annotated[PaginationParams, Depends(get_pagination)],
@@ -182,8 +197,9 @@ def build_report_router(
         "/{id}",
         response_model=ApiResponse[ReadSchema],
         summary=f"Xem chi tiết {label.lower()} (riêng tư nếu là chủ tin / ADMIN)",
+        description="Không bắt buộc đăng nhập; chủ tin / ADMIN thấy thêm thông tin riêng tư.",
     )
-    async def get_report(id: UUID, user: OptionalUser, service: Service):
+    async def get_report(id: ReportId, user: OptionalUser, service: Service):
         """API GET {prefix}/{id}: xem chi tiết tin; chủ tin/ADMIN thấy thêm thông tin riêng tư.
 
         \f
@@ -200,10 +216,11 @@ def build_report_router(
         "/{id}",
         response_model=ApiResponse[private_schema],
         summary=f"Sửa {label.lower()} (chủ tin, khi tin còn OPEN)",
+        description="Chỉ sửa các trường được gửi, sau đó tự động tính lại ghép cặp (match).",
     )
     async def update_report(
-        id: UUID,
-        data: patch_schema,
+        id: ReportId,
+        data: Annotated[patch_schema, Body(examples=[patch_example])],
         user: CurrentUser,
         service: Service,
         matching: Matching,
@@ -231,8 +248,13 @@ def build_report_router(
         "/{id}/close",
         response_model=ApiResponse[private_schema],
         summary=f"Đóng {label.lower()} (chủ tin hoặc ADMIN)",
+        description="Chỉ đóng được tin còn OPEN.",
     )
-    async def close_report(id: UUID, user: CurrentUser, service: Service):
+    async def close_report(
+        id: Annotated[UUID, Path(json_schema_extra={"example": close_id_example})],
+        user: CurrentUser,
+        service: Service,
+    ):
         """API POST {prefix}/{id}/close: chủ tin hoặc ADMIN đóng tin còn OPEN.
 
         \f
@@ -262,6 +284,10 @@ lost_reports_router = build_report_router(
     public_schema=LostReportPublic,
     private_schema=LostReportPrivate,
     status_enum=LostReportStatus,
+    create_example=examples.LOST_CREATE,
+    patch_example=examples.LOST_PATCH,
+    id_example=examples.LOST_ID,
+    close_id_example=examples.OTHER_LOST_ID,
 )
 
 found_reports_router = build_report_router(
@@ -274,4 +300,8 @@ found_reports_router = build_report_router(
     public_schema=FoundReportPublic,
     private_schema=FoundReportPrivate,
     status_enum=FoundReportStatus,
+    create_example=examples.FOUND_CREATE,
+    patch_example=examples.FOUND_PATCH,
+    id_example=examples.FOUND_ID,
+    close_id_example=examples.OTHER_FOUND_ID,
 )

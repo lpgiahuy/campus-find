@@ -1,6 +1,6 @@
 # Tài liệu CampusFind
 
-Tài liệu dành cho thành viên nhóm và người clone dự án về, giúp **đọc hiểu code** và **tự viết thêm tính năng**. Cài đặt và chạy dự án xem [README ở thư mục gốc](../README.md).
+Tài liệu dành cho thành viên nhóm và người clone dự án về, giúp **đọc hiểu code** và **tự viết thêm tính năng**. Cài đặt và chạy dự án xem [README ở thư mục gốc](../README.md). Muốn thấy hệ thống chạy trước khi đọc code: xem [video demo](https://youtu.be/JE0NalIC6To).
 
 ## Mới vào dự án? Đọc theo thứ tự này
 
@@ -36,6 +36,8 @@ Mỗi file module có cùng một khung: **Đọc nhanh** → các file → endp
 | Biết claim đang ở trạng thái nào thì làm được gì | [claims.md › Vòng đời trạng thái](modules/claims.md#vòng-đời-trạng-thái) |
 | Biết vì sao hai tin được / không được ghép | [matching.md](modules/matching.md#bước-1-lọc-ứng-viên) và [matching-engine.md](modules/matching-engine.md#4-scorerpy-tổng-điểm-có-trọng-số) |
 | Thêm từ đồng nghĩa cho matching | [matching-engine.md › Thêm từ đồng nghĩa](modules/matching-engine.md#thêm-từ-đồng-nghĩa) |
+| Nạp lại, làm sạch hoặc khôi phục dữ liệu demo | [scripts/README.md](../scripts/README.md) |
+| Đổi dữ liệu điền sẵn trên Swagger | [core-and-shared.md › Dữ liệu mẫu trên Swagger](core-and-shared.md#11-dữ-liệu-mẫu-trên-swagger-appsharedexamplespy) |
 | Thêm cột vào bảng | [database.md › Khi cần đổi cấu trúc bảng](database.md#khi-cần-đổi-cấu-trúc-bảng) |
 | Ai thấy được trường riêng tư nào | [reports.md › Công khai và riêng tư](modules/reports.md#công-khai-và-riêng-tư), [claims.md › Ba vai trò](modules/claims.md#ba-vai-trò) |
 
