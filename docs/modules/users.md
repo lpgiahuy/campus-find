@@ -25,7 +25,8 @@
 ## Quy tắc
 
 - **PATCH chỉ sửa trường có gửi lên:** service dùng `data.model_dump(exclude_unset=True)`, nên trường nào không có trong body thì giữ nguyên.
-- Gửi `contact_phone: ""` hoặc toàn khoảng trắng sẽ **xoá** số điện thoại (lưu `NULL`).
+- Gửi `full_name: null` → `422`, vì họ tên là trường bắt buộc.
+- Gửi `contact_phone: null`, `""` hoặc toàn khoảng trắng sẽ **xoá** số điện thoại (lưu `NULL`).
 - **Không khoá được ADMIN**, kể cả chính mình (`400`). Chỉ khoá được tài khoản `USER`.
 - Tài khoản bị khoá: đăng nhập trả `403`, và token cũ cũng mất tác dụng ngay ở request tiếp theo (vì `get_current_user` đọc lại `is_active` từ database).
 - Tìm kiếm `keyword` dùng `ILIKE` không phân biệt hoa thường; ký tự `%` và `_` người dùng gõ được thoát bằng `escape_like_term`.

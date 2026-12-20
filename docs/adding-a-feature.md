@@ -55,11 +55,17 @@ Thêm vào `app/modules/claims/controller.py`, đặt cạnh `approve_claim` cho
     response_model=ApiResponse[ClaimPrivate],
     summary="Bắt đầu xem xét yêu cầu (ADMIN, khi PENDING)",
 )
-async def review_claim(id: UUID, admin: Admin, service: Service):
+async def review_claim(
+    id: Annotated[UUID, Path(json_schema_extra={"example": examples.CLAIM_ID})],
+    admin: Admin,
+    service: Service,
+):
     return ApiResponse(message="Đã chuyển sang đang xem xét", data=await service.start_review(id, admin))
 ```
 
 `Admin` và `Service` là các alias đã khai báo ở đầu file (`Depends(require_admin)`, `Depends(get_service(ClaimService))`). Quyền ADMIN được kiểm tra ngay tại đây.
+
+`json_schema_extra` điền sẵn ID trên Swagger. Endpoint có body thì thêm mẫu vào `app/shared/examples.py` rồi dùng `Body(examples=[...])`, xem [core-and-shared.md](core-and-shared.md#11-dữ-liệu-mẫu-trên-swagger-appsharedexamplespy).
 
 ### Bước 4: đăng ký router
 
@@ -79,7 +85,7 @@ Mở <http://localhost:8000/docs>, đăng nhập bằng `admin1@example.com` (xe
 - **Test với database** (thêm vào `tests/integration/test_claims_db.py`): `PENDING` → `UNDER_REVIEW` thành công; gọi lần hai → `ConflictError`; ADMIN là claimant → `ForbiddenError`; sau đó vẫn `approve` được (vì `UNDER_REVIEW` thuộc `ACTIVE`).
 
 ```powershell
-python -m pytest tests/integration/test_claims_api.py tests/integration/test_claims_db.py
+python -m pytest tests/integration/test_claims_api.py tests/integration/test_claims_db.py tests/integration/test_swagger_examples.py
 ```
 
 ### Bước 7: cập nhật tài liệu
@@ -95,7 +101,7 @@ Giả sử thêm module `feedback` (người dùng góp ý):
 3. **Schema:** `FeedbackCreate` (kế thừa `BaseSchema`, `extra="forbid"`) và `FeedbackRead`.
 4. **Repository:** `class FeedbackRepository(BaseRepository[Feedback])`; chỉ viết thêm query mà `get_by_id` / `list` / `create` chưa có.
 5. **Service:** `class FeedbackService(BaseService)`, tạo repository trong `__init__`; ném exception từ `app/core/exceptions.py`.
-6. **Controller:** `router = APIRouter(prefix="/feedback", tags=["Feedback"])`; dùng `get_current_user` / `require_admin`, `get_service(FeedbackService)`, `get_pagination`; trả `ApiResponse` / `PaginatedResponse`.
+6. **Controller:** `router = APIRouter(prefix="/feedback", tags=["Feedback"])`; dùng `get_current_user` / `require_admin`, `get_service(FeedbackService)`, `get_pagination`; trả `ApiResponse` / `PaginatedResponse`; thêm dữ liệu mẫu vào `app/shared/examples.py`.
 7. **Đăng ký** trong `app/api/v1/router.py`:
    ```python
    from app.modules.feedback.controller import router as feedback_router

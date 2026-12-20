@@ -37,7 +37,7 @@ Mọi bảng đều có khoá chính `id` kiểu UUID do database tự sinh (`ge
 | `email` | Duy nhất, **không phân biệt hoa thường** (index `uq_users_email_lower` trên `lower(email)`). |
 | `password_hash` | Mật khẩu đã băm bằng argon2, không bao giờ lưu mật khẩu gốc. |
 | `full_name` | Họ tên, không được rỗng. |
-| `role` | `USER` hoặc `ADMIN`. Đăng ký qua API luôn ra `USER`; ADMIN chỉ tạo bằng script `seed_demo`. |
+| `role` | `USER` hoặc `ADMIN`. Đăng ký qua API luôn ra `USER`; không có API tạo ADMIN, chỉ có từ dữ liệu demo (`setup_demo`) hoặc script `seed_demo`. |
 | `contact_phone` | Số điện thoại, có thể NULL. Bắt buộc phải có trước khi đồng ý chia sẻ liên hệ trong claim. |
 | `is_active` | `false` = tài khoản bị khoá, mọi request kèm token của user đó trả `403`. |
 | `created_at`, `updated_at` | `updated_at` do trigger tự cập nhật mỗi lần sửa dòng. |

@@ -44,7 +44,7 @@ app/
 │   ├── base.py             # DeclarativeBase
 │   ├── models.py           # 9 model SQLAlchemy (một file cho tất cả)
 │   └── session.py          # Engine + get_db (1 request = 1 transaction)
-├── shared/                 # Lớp cha, schema response, enum, tiện ích
+├── shared/                 # Lớp cha, schema response, enum, tiện ích, dữ liệu mẫu cho Swagger
 └── modules/
     ├── auth/  users/  catalog/  reports/  matching/  claims/  handovers/  admin/
     │   ├── controller.py   # Endpoint (APIRouter)
@@ -54,7 +54,7 @@ app/
     └── matching/engine/    # Thuật toán chấm điểm (Python thuần, không DB)
 alembic/                    # Migration database
 db/demo_data.sql            # Dữ liệu demo
-scripts/                    # setup_demo.py, seed_demo.py
+scripts/                    # Lệnh chuẩn bị database (xem scripts/README.md)
 tests/unit/                 # Test không cần database
 tests/integration/          # Test API và test trên PostgreSQL thật
 ```

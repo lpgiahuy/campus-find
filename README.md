@@ -12,6 +12,7 @@ REST API giúp sinh viên đăng tin mất đồ / nhặt được đồ, tự �
 | **Nhóm** | Nhóm 2 |
 | **Giảng viên hướng dẫn** | ThS. Phạm Thế Sơn |
 | **Học kỳ / Năm học** | 2026 – 2027 (Học kỳ 1) |
+| **Video demo** | <https://youtu.be/JE0NalIC6To> |
 
 ## 2. Thành viên tham gia
 
@@ -169,13 +170,12 @@ Mọi máy chạy Bước 5 đều có **đúng cùng dữ liệu này** (kể c
 ### Đăng nhập trên Swagger
 
 1. Mở <http://localhost:8000/docs>, tìm `POST /api/v1/auth/login`, bấm **Try it out**.
-2. Nhập body rồi bấm **Execute**:
-   ```json
-   { "email": "admin1@example.com", "password": "password123" }
-   ```
+2. Chọn tài khoản trong ô **Examples** (body tự điền), rồi bấm **Execute**.
 3. Trong response, copy giá trị `access_token` (không lấy dấu ngoặc kép).
 4. Bấm nút **Authorize** ở đầu trang, dán token, bấm **Authorize** rồi **Close**.
 5. Thử `GET /api/v1/admin/stats` → phải trả về 200 với số liệu thống kê.
+
+Các API khác cũng điền sẵn ID và body theo dữ liệu demo. Xem cả luồng từ đăng tin đến bàn giao trong [video demo](https://youtu.be/JE0NalIC6To). Muốn tự chạy lại luồng đó từ đầu: xem [`demo_db`](scripts/README.md#demo_db-làm-sạch-để-demo-rồi-khôi-phục).
 
 Đổi sang tài khoản khác: bấm **Authorize** → **Logout**, rồi làm lại từ bước 1.
 
@@ -223,7 +223,7 @@ alembic upgrade head
 
 ## 7. Dành cho người phát triển
 
-Tài liệu đọc hiểu code (kiến trúc, database, từng module, cách thêm tính năng) nằm trong [docs/](docs/README.md).
+Tài liệu đọc hiểu code (kiến trúc, database, từng module, cách thêm tính năng) nằm trong [docs/](docs/README.md). Cách dùng các script chuẩn bị database: [scripts/](scripts/README.md).
 
 ### Chạy test
 
