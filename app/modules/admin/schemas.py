@@ -34,7 +34,7 @@ class AdminMatchRead(BaseSchema):
     score: float
     calculated_at: datetime
 
-    @computed_field
+    @computed_field(description="Mức độ khớp suy ra từ điểm: HIGH, MEDIUM hoặc LOW")
     @property
     def level(self) -> MatchLevel:
         """Suy ra mức độ khớp từ điểm số của match.

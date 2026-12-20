@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Body, Depends, Path, Query
 
 from app.core.dependencies import (
     ensure_owner_or_admin,
@@ -13,6 +13,7 @@ from app.core.dependencies import (
 from app.db.models import User
 from app.modules.users.schemas import UserProfileUpdate, UserRead, UserStatusUpdate
 from app.modules.users.service import UserService
+from app.shared import examples
 from app.shared.enums import UserRole
 from app.shared.schemas import (
     ApiResponse,
@@ -79,7 +80,7 @@ async def list_users(
     summary="Cập nhật thông tin cá nhân của tài khoản đang đăng nhập",
 )
 async def update_my_profile(
-    data: UserProfileUpdate,
+    data: Annotated[UserProfileUpdate, Body(examples=[examples.PROFILE])],
     current_user: Annotated[User, Depends(get_current_user)],
     service: Annotated[UserService, Depends(get_service(UserService))],
 ) -> ApiResponse[UserRead]:
@@ -106,7 +107,7 @@ async def update_my_profile(
     summary="Xem chi tiết người dùng (Admin hoặc chính chủ)",
 )
 async def get_user_by_id(
-    id: UUID,
+    id: Annotated[UUID, Path(json_schema_extra={"example": examples.USER1_ID})],
     current_user: Annotated[User, Depends(get_current_user)],
     service: Annotated[UserService, Depends(get_service(UserService))],
 ) -> ApiResponse[UserRead]:
@@ -134,12 +135,14 @@ async def get_user_by_id(
     summary="Khóa hoặc mở khóa tài khoản (Admin)",
 )
 async def update_user_status(
-    id: UUID,
-    data: UserStatusUpdate,
+    id: Annotated[UUID, Path(json_schema_extra={"example": examples.USER3_ID})],
+    data: Annotated[UserStatusUpdate, Body(examples=[examples.USER_STATUS])],
     current_admin: Annotated[User, Depends(require_admin)],
     service: Annotated[UserService, Depends(get_service(UserService))],
 ) -> ApiResponse[UserRead]:
     """API PATCH /users/{id}/status: khóa hoặc mở khóa tài khoản (chỉ ADMIN).
+
+    Không khóa được tài khoản ADMIN, kể cả của chính mình.
 
     \f
     Input:
