@@ -81,7 +81,7 @@ Tin nguồn bị khoá (`for_update`) trong suốt quá trình, nên hai lần `
 
 - **`GET /matching/{side}/{id}`** chỉ trả match có tin bên kia **còn `OPEN`**. Tin bên kia đã đóng/đã trả thì match bị ẩn đi (dòng vẫn còn trong database). Tin nguồn đã đóng vẫn xem lại được kết quả cũ.
 - **Đã xem:** khi **chủ tin** gọi `GET /matching/{side}/{id}`, các match đã báo được đánh dấu `*_seen_at = now`. Response lần này vẫn trả `seen_at = null` để client biết cái nào là mới. ADMIN xem thì không tính là đã xem.
-  > Lưu ý: mô tả trên Swagger của `recalculate` ghi rằng chủ tin gọi thì "cũng tính là đã xem", nhưng code hiện tại (`MatchingService.recalculate`) **không** đánh dấu đã xem. Chỉ GET mới đánh dấu.
+  `recalculate` trả cùng danh sách nhưng **không** đánh dấu đã xem. Match MEDIUM không được thông báo nên `seen_at` của nó luôn là `null`.
 - **Thông báo chưa đọc** = match HIGH, đã báo, chưa xem, cả hai tin còn `OPEN`, tin nguồn là của tôi. Mới nhất trước.
 - **`POST /notifications/{match_id}/read`**: chỉ chủ của một trong hai tin mới đánh dấu được. Không phải của mình hoặc match không tồn tại → `404`.
 

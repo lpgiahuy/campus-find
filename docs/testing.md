@@ -105,6 +105,7 @@ async def env():
 | claims | `integration/test_claims_api.py`, `integration/test_claims_db.py` |
 | handovers | `integration/test_handovers_api.py`, `integration/test_handovers_db.py` |
 | admin | `integration/test_admin_api.py` |
+| Swagger (`shared/examples.py`) | `integration/test_swagger_examples.py`: dữ liệu điền sẵn hợp lệ, mọi body và path ID đều có mẫu (trừ `DELETE`), PATCH từ chối `null` |
 | migration | `integration/test_migration.py` |
 
 ## 4. Khi thêm tính năng, nên viết test gì?
@@ -112,7 +113,7 @@ async def env():
 | Bạn thêm | Viết |
 | :--- | :--- |
 | Hàm tính toán thuần (engine, validator) | Unit test, nhiều ca biên (rỗng, có dấu, quá dài…). |
-| Endpoint mới | Test API: mã thành công, `401` khi không có token, `403` khi sai quyền, `422` khi body sai. |
+| Endpoint mới | Test API: mã thành công, `401` khi không có token, `403` khi sai quyền, `422` khi body sai. Thêm dữ liệu mẫu cho Swagger, nếu không `test_swagger_examples.py` sẽ báo thiếu. |
 | Quy tắc phụ thuộc database (trùng, khoá, trạng thái, nhiều bảng cùng đổi) | Test trên PostgreSQL thật. |
 | Migration | Chạy `alembic upgrade head` trên database trống và để `test_migration.py` kiểm tra. |
 

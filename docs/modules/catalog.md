@@ -38,6 +38,7 @@ Controller dùng `get_optional_current_user`, nên không cần token vẫn gọ
 - **Tên không trùng**, không phân biệt hoa thường ("Điện tử" và "điện tử" là trùng) → `409`. Database chặn bằng index UNIQUE trên `lower(name)`; code bắt lỗi qua `handle_unique_violation`.
 - **Tên hợp lệ** (`validate_vietnamese_title`): danh mục 2–100 ký tự, địa điểm 2–150 ký tự; chỉ chữ tiếng Việt, số, khoảng trắng và `' - . , / ( ) _ &`; phải có ít nhất một chữ hoặc số.
 - **Mô tả** tối đa 1000 ký tự, giữ xuống dòng; chuỗi rỗng → `NULL`.
+- **PATCH với `name` hoặc `is_active` là `null`** → `422`. Không muốn đổi thì bỏ hẳn trường đó ra khỏi body.
 - **Xoá mục đang được tin nào dùng** → `409` (khoá ngoại `RESTRICT`, mã lỗi `23503`). Cách đúng là **ngừng dùng**: `PATCH {"is_active": false}`.
 - Mục đã ngừng dùng thì **tin mới không chọn được** (module [reports](reports.md) trả `400`), nhưng tin cũ vẫn giữ nguyên.
 

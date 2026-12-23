@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Body, Depends, Path, Query, status
 
 from app.core.dependencies import (
     get_optional_current_user,
@@ -21,6 +21,7 @@ from app.modules.catalog.schemas import (
     LocationUpdate,
 )
 from app.modules.catalog.service import CatalogService
+from app.shared import examples
 from app.shared.enums import UserRole
 from app.shared.schemas import (
     ApiResponse,
@@ -88,7 +89,7 @@ async def list_categories(
     summary="Xem chi tiết một danh mục",
 )
 async def get_category(
-    id: UUID,
+    id: Annotated[UUID, Path(json_schema_extra={"example": examples.CATEGORY_ID})],
     current_user: Annotated[User | None, Depends(get_optional_current_user)] = None,
     service: Annotated[CatalogService, Depends(get_service(CatalogService))] = None,
 ) -> ApiResponse[CategoryRead]:
@@ -115,7 +116,7 @@ async def get_category(
     dependencies=[Depends(require_admin)],
 )
 async def create_category(
-    data: CategoryCreate,
+    data: Annotated[CategoryCreate, Body(examples=[examples.CATEGORY_CREATE])],
     service: Annotated[CatalogService, Depends(get_service(CatalogService))],
 ) -> ApiResponse[CategoryRead]:
     """API POST /categories: tạo danh mục mới (chỉ ADMIN).
@@ -141,8 +142,8 @@ async def create_category(
     dependencies=[Depends(require_admin)],
 )
 async def update_category(
-    id: UUID,
-    data: CategoryUpdate,
+    id: Annotated[UUID, Path(json_schema_extra={"example": examples.CATEGORY_ID})],
+    data: Annotated[CategoryUpdate, Body(examples=[examples.CATEGORY_UPDATE])],
     service: Annotated[CatalogService, Depends(get_service(CatalogService))],
 ) -> ApiResponse[CategoryRead]:
     """API PUT /categories/{id}: cập nhật toàn bộ thông tin danh mục (chỉ ADMIN).
@@ -169,8 +170,8 @@ async def update_category(
     dependencies=[Depends(require_admin)],
 )
 async def patch_category(
-    id: UUID,
-    data: CategoryPatch,
+    id: Annotated[UUID, Path(json_schema_extra={"example": examples.CATEGORY_ID})],
+    data: Annotated[CategoryPatch, Body(examples=[examples.CATEGORY_PATCH])],
     service: Annotated[CatalogService, Depends(get_service(CatalogService))],
 ) -> ApiResponse[CategoryRead]:
     """API PATCH /categories/{id}: cập nhật một phần thông tin danh mục (chỉ ADMIN).
@@ -267,7 +268,7 @@ async def list_locations(
     summary="Xem chi tiết một địa điểm",
 )
 async def get_location(
-    id: UUID,
+    id: Annotated[UUID, Path(json_schema_extra={"example": examples.LOCATION_ID})],
     current_user: Annotated[User | None, Depends(get_optional_current_user)] = None,
     service: Annotated[CatalogService, Depends(get_service(CatalogService))] = None,
 ) -> ApiResponse[LocationRead]:
@@ -294,7 +295,7 @@ async def get_location(
     dependencies=[Depends(require_admin)],
 )
 async def create_location(
-    data: LocationCreate,
+    data: Annotated[LocationCreate, Body(examples=[examples.LOCATION_CREATE])],
     service: Annotated[CatalogService, Depends(get_service(CatalogService))],
 ) -> ApiResponse[LocationRead]:
     """API POST /locations: tạo địa điểm mới (chỉ ADMIN).
@@ -320,8 +321,8 @@ async def create_location(
     dependencies=[Depends(require_admin)],
 )
 async def update_location(
-    id: UUID,
-    data: LocationUpdate,
+    id: Annotated[UUID, Path(json_schema_extra={"example": examples.LOCATION_ID})],
+    data: Annotated[LocationUpdate, Body(examples=[examples.LOCATION_UPDATE])],
     service: Annotated[CatalogService, Depends(get_service(CatalogService))],
 ) -> ApiResponse[LocationRead]:
     """API PUT /locations/{id}: cập nhật toàn bộ thông tin địa điểm (chỉ ADMIN).
@@ -348,8 +349,8 @@ async def update_location(
     dependencies=[Depends(require_admin)],
 )
 async def patch_location(
-    id: UUID,
-    data: LocationPatch,
+    id: Annotated[UUID, Path(json_schema_extra={"example": examples.LOCATION_ID})],
+    data: Annotated[LocationPatch, Body(examples=[examples.LOCATION_PATCH])],
     service: Annotated[CatalogService, Depends(get_service(CatalogService))],
 ) -> ApiResponse[LocationRead]:
     """API PATCH /locations/{id}: cập nhật một phần thông tin địa điểm (chỉ ADMIN).

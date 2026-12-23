@@ -5,7 +5,7 @@ from pydantic import Field, field_validator
 
 from app.shared.enums import UserRole
 from app.shared.schemas import BaseSchema
-from app.shared.utils import validate_full_name
+from app.shared.utils import reject_null, validate_full_name
 
 
 class UserRead(BaseSchema):
@@ -30,20 +30,20 @@ class UserProfileUpdate(BaseSchema):
     full_name: str | None = Field(default=None, min_length=1, max_length=150)
     contact_phone: str | None = Field(default=None, max_length=25)
 
+    _not_null = field_validator("full_name", mode="before")(reject_null)
+
     @field_validator("full_name")
     @classmethod
-    def validate_name(cls, v: str | None) -> str | None:
+    def validate_name(cls, v: str) -> str:
         """Kiểm tra và chuẩn hóa họ tên nếu được gửi lên.
 
         Input:
-            v (str | None): Họ tên mới.
+            v (str): Họ tên mới.
         Output:
-            str | None: Họ tên đã chuẩn hóa, hoặc None nếu không gửi.
+            str: Họ tên đã chuẩn hóa.
         Raises:
             ValueError: Họ tên không hợp lệ.
         """
-        if v is None:
-            return None
         return validate_full_name(v)
 
     @field_validator("contact_phone")

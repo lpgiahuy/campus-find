@@ -2,7 +2,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Body, Depends, Path, Query, status
 
 from app.core.dependencies import (
     get_current_user,
@@ -22,6 +22,7 @@ from app.modules.claims.schemas import (
     HandoverDispute,
 )
 from app.modules.claims.service import ClaimService
+from app.shared import examples
 from app.shared.enums import ClaimStatus, SortOrder
 from app.shared.schemas import (
     ApiResponse,
@@ -46,7 +47,7 @@ ReadSchema = ClaimPrivate | ClaimPublic
     status_code=status.HTTP_201_CREATED,
     summary="Gửi yêu cầu nhận đồ (kèm bằng chứng)",
 )
-async def create_claim(data: ClaimCreate, user: CurrentUser, service: Service):
+async def create_claim(data: Annotated[ClaimCreate, Body(examples=[examples.CLAIM_CREATE])], user: CurrentUser, service: Service):
     """API POST /claims: gửi yêu cầu nhận đồ cho một tin nhặt được, kèm bằng chứng.
 
     \f
@@ -109,7 +110,7 @@ async def list_claims(
     response_model=ApiResponse[ReadSchema],
     summary="Chi tiết yêu cầu (claimant / finder / ADMIN)",
 )
-async def get_claim(id: UUID, user: CurrentUser, service: Service):
+async def get_claim(id: Annotated[UUID, Path(json_schema_extra={"example": examples.CLAIM_ID})], user: CurrentUser, service: Service):
     """API GET /claims/{id}: xem chi tiết yêu cầu (người gửi, người nhặt hoặc ADMIN).
 
     \f
@@ -129,7 +130,7 @@ async def get_claim(id: UUID, user: CurrentUser, service: Service):
     status_code=status.HTTP_201_CREATED,
     summary="Thêm bằng chứng (claimant, khi PENDING / UNDER_REVIEW)",
 )
-async def add_evidence(id: UUID, data: EvidenceCreate, user: CurrentUser, service: Service):
+async def add_evidence(id: Annotated[UUID, Path(json_schema_extra={"example": examples.CLAIM_ID})], data: Annotated[EvidenceCreate, Body(examples=[examples.EVIDENCE])], user: CurrentUser, service: Service):
     """API POST /claims/{id}/evidence: người gửi bổ sung bằng chứng khi claim còn PENDING/UNDER_REVIEW.
 
     \f
@@ -152,7 +153,7 @@ async def add_evidence(id: UUID, data: EvidenceCreate, user: CurrentUser, servic
     response_model=ApiResponse[ClaimPrivate],
     summary="Rút yêu cầu (claimant, khi PENDING / UNDER_REVIEW)",
 )
-async def withdraw_claim(id: UUID, user: CurrentUser, service: Service):
+async def withdraw_claim(id: Annotated[UUID, Path(json_schema_extra={"example": examples.WITHDRAWN_CLAIM_ID})], user: CurrentUser, service: Service):
     """API POST /claims/{id}/withdraw: người gửi rút yêu cầu khi còn PENDING/UNDER_REVIEW.
 
     \f
@@ -169,10 +170,12 @@ async def withdraw_claim(id: UUID, user: CurrentUser, service: Service):
 @router.post(
     "/{id}/consent",
     response_model=ApiResponse[ReadSchema],
-    summary="Đồng ý chia sẻ liên hệ (claimant hoặc finder); đủ hai bên mới hiện số",
+    summary="Đồng ý chia sẻ liên hệ (claimant hoặc finder, khi APPROVED); đủ hai bên mới hiện số",
 )
-async def consent_claim(id: UUID, user: CurrentUser, service: Service):
+async def consent_claim(id: Annotated[UUID, Path(json_schema_extra={"example": examples.CLAIM_ID})], user: CurrentUser, service: Service):
     """API POST /claims/{id}/consent: một bên đồng ý chia sẻ liên hệ; đủ hai bên mới hiện số.
+
+    Chỉ dùng được khi claim đã APPROVED và hồ sơ của người gọi đã có số điện thoại.
 
     \f
     Input:
@@ -194,7 +197,7 @@ async def consent_claim(id: UUID, user: CurrentUser, service: Service):
     summary="Duyệt yêu cầu (ADMIN, khi PENDING / UNDER_REVIEW)",
 )
 async def approve_claim(
-    id: UUID, admin: Admin, service: Service, data: ClaimApprove | None = None
+    id: Annotated[UUID, Path(json_schema_extra={"example": examples.CLAIM_ID})], admin: Admin, service: Service, data: Annotated[ClaimApprove | None, Body(examples=[examples.APPROVE])] = None
 ):
     """API POST /claims/{id}/approve: ADMIN duyệt yêu cầu đang PENDING/UNDER_REVIEW.
 
@@ -214,10 +217,12 @@ async def approve_claim(
 @router.post(
     "/{id}/reject",
     response_model=ApiResponse[ClaimPrivate],
-    summary="Từ chối yêu cầu (ADMIN, bắt buộc review_note)",
+    summary="Từ chối yêu cầu (ADMIN, khi PENDING / UNDER_REVIEW / APPROVED; bắt buộc review_note)",
 )
-async def reject_claim(id: UUID, data: ClaimReject, admin: Admin, service: Service):
+async def reject_claim(id: Annotated[UUID, Path(json_schema_extra={"example": examples.REJECTED_CLAIM_ID})], data: Annotated[ClaimReject, Body(examples=[examples.REJECT])], admin: Admin, service: Service):
     """API POST /claims/{id}/reject: ADMIN từ chối yêu cầu, bắt buộc ghi lý do.
+
+    Từ chối được cả yêu cầu đã APPROVED, ví dụ khi hẹn trả đồ không thành.
 
     \f
     Input:
@@ -234,11 +239,11 @@ async def reject_claim(id: UUID, data: ClaimReject, admin: Admin, service: Servi
 @router.post(
     "/{id}/consent/decline",
     response_model=ApiResponse[ReadSchema],
-    summary="Từ chối / thu hồi đồng ý chia sẻ liên hệ (chỉ khi số chưa được chia sẻ)",
+    summary="Từ chối / thu hồi đồng ý chia sẻ liên hệ (khi APPROVED và số chưa được chia sẻ)",
 )
-async def decline_consent(id: UUID, user: CurrentUser, service: Service):
+async def decline_consent(id: Annotated[UUID, Path(json_schema_extra={"example": examples.CLAIM_ID})], user: CurrentUser, service: Service):
     """API POST /claims/{id}/consent/decline: từ chối/thu hồi đồng ý chia sẻ liên hệ
-    (chỉ khi số chưa được chia sẻ).
+    (chỉ khi claim APPROVED và số chưa được chia sẻ).
 
     \f
     Input:
@@ -259,8 +264,10 @@ async def decline_consent(id: UUID, user: CurrentUser, service: Service):
     response_model=ApiResponse[ReadSchema],
     summary="Xác nhận đã gặp và giao / nhận đúng đồ (claimant hoặc finder, khi APPROVED)",
 )
-async def confirm_handover(id: UUID, user: CurrentUser, service: Service):
+async def confirm_handover(id: Annotated[UUID, Path(json_schema_extra={"example": examples.CLAIM_ID})], user: CurrentUser, service: Service):
     """API POST /claims/{id}/handover/confirm: một bên xác nhận đã gặp và giao/nhận đúng đồ.
+
+    Đủ cả hai bên thì ADMIN mới lập được biên bản IN_PERSON.
 
     \f
     Input:
@@ -281,7 +288,7 @@ async def confirm_handover(id: UUID, user: CurrentUser, service: Service):
     response_model=ApiResponse[ReadSchema],
     summary="Rút xác nhận giao nhận của mình (khi APPROVED, trước khi lập biên bản)",
 )
-async def revoke_handover(id: UUID, user: CurrentUser, service: Service):
+async def revoke_handover(id: Annotated[UUID, Path(json_schema_extra={"example": examples.CLAIM_ID})], user: CurrentUser, service: Service):
     """API POST /claims/{id}/handover/revoke: rút xác nhận giao nhận của mình trước khi lập biên bản.
 
     \f
@@ -304,7 +311,7 @@ async def revoke_handover(id: UUID, user: CurrentUser, service: Service):
     summary="Báo gặp nhưng không khớp: hủy yêu cầu, tin nhặt / tin mất vẫn mở",
 )
 async def dispute_handover(
-    id: UUID, data: HandoverDispute, user: CurrentUser, service: Service
+    id: Annotated[UUID, Path(json_schema_extra={"example": examples.DISPUTED_CLAIM_ID})], data: Annotated[HandoverDispute, Body(examples=[examples.DISPUTE])], user: CurrentUser, service: Service
 ):
     """API POST /claims/{id}/handover/dispute: báo đã gặp nhưng đồ không khớp; claim bị hủy,
     tin nhặt và tin mất vẫn mở.

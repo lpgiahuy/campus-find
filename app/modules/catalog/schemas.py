@@ -3,7 +3,11 @@ from uuid import UUID
 from pydantic import Field, field_validator
 
 from app.shared.schemas import BaseSchema
-from app.shared.utils import normalize_vietnamese_text, validate_vietnamese_title
+from app.shared.utils import (
+    normalize_vietnamese_text,
+    reject_null,
+    validate_vietnamese_title,
+)
 
 
 class CategoryCreate(BaseSchema):
@@ -87,20 +91,20 @@ class CategoryPatch(BaseSchema):
     description: str | None = Field(default=None, max_length=1000)
     is_active: bool | None = None
 
+    _not_null = field_validator("name", "is_active", mode="before")(reject_null)
+
     @field_validator("name")
     @classmethod
-    def validate_name(cls, v: str | None) -> str | None:
+    def validate_name(cls, v: str) -> str:
         """Kiểm tra và chuẩn hóa tên danh mục nếu được gửi lên.
 
         Input:
-            v (str | None): Tên mới, hoặc None nếu không đổi.
+            v (str): Tên mới.
         Output:
-            str | None: Tên đã chuẩn hóa, hoặc None.
+            str: Tên đã chuẩn hóa.
         Raises:
             ValueError: Tên không hợp lệ.
         """
-        if v is None:
-            return None
         return validate_vietnamese_title(
             v, field_name="Tên danh mục", min_len=2, max_len=100
         )
@@ -210,20 +214,20 @@ class LocationPatch(BaseSchema):
     description: str | None = Field(default=None, max_length=1000)
     is_active: bool | None = None
 
+    _not_null = field_validator("name", "is_active", mode="before")(reject_null)
+
     @field_validator("name")
     @classmethod
-    def validate_name(cls, v: str | None) -> str | None:
+    def validate_name(cls, v: str) -> str:
         """Kiểm tra và chuẩn hóa tên địa điểm nếu được gửi lên.
 
         Input:
-            v (str | None): Tên mới, hoặc None nếu không đổi.
+            v (str): Tên mới.
         Output:
-            str | None: Tên đã chuẩn hóa, hoặc None.
+            str: Tên đã chuẩn hóa.
         Raises:
             ValueError: Tên không hợp lệ.
         """
-        if v is None:
-            return None
         return validate_vietnamese_title(
             v, field_name="Tên địa điểm", min_len=2, max_len=150
         )

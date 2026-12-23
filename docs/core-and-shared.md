@@ -107,6 +107,8 @@ Mọi response lỗi có cùng dạng:
 
 Với lỗi 422, `details` là danh sách `{field, message, type}`, ví dụ `"field": "body -> email"`.
 
+Trên Swagger, mọi lỗi được mô tả chung ở một mục **`4XX`** với schema `ApiErrorResponse` (khai báo trong `app/api/v1/router.py`), thay cho mẫu 422 mặc định của FastAPI vốn khác với lỗi thật.
+
 **Phân biệt 400 và 409:** 409 khi thao tác hợp lệ nhưng *thời điểm này* không làm được (tin đã đóng, claim đã duyệt rồi). 400 khi thao tác sai về bản chất, làm lúc nào cũng sai (tự claim tin của mình, chọn danh mục đã ngừng dùng).
 
 ## 6. Logging: `app/core/logging.py`
@@ -177,6 +179,7 @@ Thêm giá trị mới vào enum trạng thái thì phải sửa **cả** CHECK 
 | `normalize_vietnamese_text(text, preserve_newlines=False)` | Chuẩn hoá Unicode NFC và gộp khoảng trắng. Dùng trước khi **lưu** chữ người dùng nhập. |
 | `validate_full_name(value)` | Họ tên 1–150 ký tự; cấm ký tự ẩn/điều khiển và `<` `>`. |
 | `validate_vietnamese_title(value, field_name, min_len, max_len)` | Tên danh mục/địa điểm: chỉ chữ tiếng Việt, số và vài dấu `' - . , / ( ) _ &`. |
+| `reject_null(value)` | Dùng trong schema PATCH: báo lỗi khi client gửi `null` cho trường bắt buộc. Không gửi trường đó thì vẫn là "không đổi". |
 | `escape_like_term(term)` | Thoát `%` `_` `\` trước khi đưa vào `ILIKE` (người dùng gõ `%` không làm khớp mọi thứ). |
 | `calculate_total_pages(total, page_size)` | Tính số trang. |
 | `handle_unique_violation(message)` | Context manager: bắt lỗi UNIQUE của PostgreSQL (mã `23505`) rồi đổi thành `ConflictError(message)`. |
@@ -189,3 +192,16 @@ async with handle_unique_violation("Tên danh mục đã tồn tại trong hệ 
 ```
 
 > Đừng nhầm `normalize_vietnamese_text` (giữ dấu, dùng để **lưu**) với `normalize()` trong `matching/engine/normalizer.py` (bỏ dấu, chữ thường, chỉ dùng để **so khớp**, không bao giờ lưu).
+
+## 11. Dữ liệu mẫu trên Swagger: `app/shared/examples.py`
+
+Chứa các ID và body điền sẵn, lấy theo bộ dữ liệu demo, để mở Swagger là bấm **Execute** được. Controller dùng như sau:
+
+```python
+id: Annotated[UUID, Path(json_schema_extra={"example": examples.CLAIM_ID})]
+data: Annotated[ClaimCreate, Body(examples=[examples.CLAIM_CREATE])]
+```
+
+- Với ID trên đường dẫn phải dùng `json_schema_extra`, vì Swagger UI không điền sẵn từ `Path(examples=[...])`.
+- Các endpoint `DELETE` cố ý không có mẫu, để tránh bấm nhầm xoá dữ liệu thật.
+- [`scripts/demo_db.py`](../scripts/README.md#demo_db-làm-sạch-để-demo-rồi-khôi-phục) dùng chung các ID này. Đổi ID ở đây thì lệnh `clean` cũng theo.

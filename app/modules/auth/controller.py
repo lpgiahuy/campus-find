@@ -1,10 +1,13 @@
 """Auth Controller."""
-from fastapi import APIRouter, Depends, status
+from typing import Annotated
+
+from fastapi import APIRouter, Body, Depends, status
 
 from app.core.dependencies import get_current_user, get_service
 from app.db.models import User
 from app.modules.auth.schemas import LoginRequest, RegisterRequest, TokenData, UserRead
 from app.modules.auth.service import AuthService
+from app.shared import examples
 from app.shared.schemas import ApiResponse
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
@@ -17,7 +20,7 @@ router = APIRouter(prefix="/auth", tags=["Auth"])
     summary="Đăng ký tài khoản USER",
 )
 async def register(
-    data: RegisterRequest,
+    data: Annotated[RegisterRequest, Body(examples=[examples.REGISTER])],
     service: AuthService = Depends(get_service(AuthService)),
 ):
     """API POST /auth/register: đăng ký tài khoản mới với vai trò USER.
@@ -39,10 +42,13 @@ async def register(
     summary="Đăng nhập và nhận access token",
 )
 async def login(
-    data: LoginRequest,
+    data: Annotated[LoginRequest, Body(openapi_examples=examples.LOGIN)],
     service: AuthService = Depends(get_service(AuthService)),
 ):
     """API POST /auth/login: đăng nhập bằng email và mật khẩu.
+
+    Copy `access_token` trong kết quả, bấm **Authorize** ở đầu trang và dán vào.
+    Token hết hạn sau 60 phút.
 
     \f
     Input:
