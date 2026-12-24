@@ -1,13 +1,13 @@
 # Module `catalog`: danh mục và địa điểm
 
-> **Đọc nhanh.** Hai danh sách dùng chung khi đăng tin: **danh mục** (Điện tử, Giấy tờ, …) và **địa điểm** (Thư viện, Toà B, …). Ai cũng xem được; chỉ ADMIN thêm, sửa, xoá. Hai loại giống hệt nhau về cấu trúc nên nằm chung một module, mỗi thao tác có hai bản (`*_category` / `*_location`).
+> **Đọc nhanh.** Hai danh sách dùng chung khi đăng tin: **danh mục** (Điện tử, Giấy tờ, …) và **địa điểm** (Thư viện, Toà B, …). Ai cũng xem được; chỉ ADMIN thêm, sửa, xoá. Hai loại giống hệt nhau về cấu trúc nên nằm chung một module, phần xử lý chung viết một lần ở lớp trừu tượng `CatalogItemService`.
 
 ## Các file
 
 | File | Vai trò |
 | :--- | :--- |
 | [`controller.py`](../../app/modules/catalog/controller.py) | Hai router: `categories_router` (`/categories`) và `locations_router` (`/locations`). |
-| [`service.py`](../../app/modules/catalog/service.py) | `CatalogService`: CRUD cho cả hai. |
+| [`service.py`](../../app/modules/catalog/service.py) | `CatalogItemService` (trừu tượng): CRUD dùng chung; `CategoryService`, `LocationService` kế thừa và override phần riêng. |
 | [`repository.py`](../../app/modules/catalog/repository.py) | `CategoryRepository`, `LocationRepository` (danh sách có tìm kiếm). |
 | [`schemas.py`](../../app/modules/catalog/schemas.py) | `*Create`, `*Update` (PUT), `*Patch`, `*Read`. |
 
@@ -54,5 +54,5 @@ Controller dùng `get_optional_current_user`, nên không cần token vẫn gọ
 
 ## Muốn mở rộng?
 
-- **Thêm một loại danh sách thứ ba** (ví dụ "toà nhà"): làm theo đúng mẫu của `Location`: model + migration, repository kế thừa `BaseRepository`, các hàm trong `CatalogService`, một router mới, rồi đăng ký router trong [`app/api/v1/router.py`](../../app/api/v1/router.py).
+- **Thêm một loại danh sách thứ ba** (ví dụ "toà nhà"): làm theo đúng mẫu của `Location`: model + migration, repository kế thừa `CatalogItemRepository`, service kế thừa `CatalogItemService`, một router mới, rồi đăng ký router trong [`app/api/v1/router.py`](../../app/api/v1/router.py).
 - **Đổi ký tự cho phép trong tên:** sửa `VIETNAMESE_TITLE_PATTERN` trong `app/shared/utils.py` và thêm ca test vào `test_vietnamese_validation.py`.

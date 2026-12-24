@@ -20,7 +20,7 @@ from app.modules.catalog.schemas import (
     LocationRead,
     LocationUpdate,
 )
-from app.modules.catalog.service import CatalogService
+from app.modules.catalog.service import CategoryService, LocationService
 from app.shared import examples
 from app.shared.enums import UserRole
 from app.shared.schemas import (
@@ -47,7 +47,7 @@ async def list_categories(
         bool | None, Query(description="Lọc theo trạng thái kích hoạt")
     ] = None,
     current_user: Annotated[User | None, Depends(get_optional_current_user)] = None,
-    service: Annotated[CatalogService, Depends(get_service(CatalogService))] = None,
+    service: Annotated[CategoryService, Depends(get_service(CategoryService))] = None,
 ) -> PaginatedResponse[CategoryRead]:
     """API GET /categories: danh sách danh mục có tìm kiếm và phân trang.
 
@@ -59,14 +59,14 @@ async def list_categories(
         keyword (str | None): Từ khóa tìm trong tên và mô tả.
         is_active (bool | None): Lọc theo trạng thái (chỉ có tác dụng với ADMIN).
         current_user (User | None): Người dùng hiện tại nếu đã đăng nhập.
-        service (CatalogService): Service danh mục/địa điểm được inject.
+        service (CategoryService): Service danh mục được inject.
     Output:
         PaginatedResponse[CategoryRead]: Trang danh sách danh mục.
     """
     effective_is_active = (
         is_active if (current_user and current_user.role == UserRole.ADMIN) else True
     )
-    items, total = await service.list_categories(
+    items, total = await service.list_items(
         offset=pagination.offset,
         limit=pagination.page_size,
         keyword=keyword,
@@ -91,7 +91,7 @@ async def list_categories(
 async def get_category(
     id: Annotated[UUID, Path(json_schema_extra={"example": examples.CATEGORY_ID})],
     current_user: Annotated[User | None, Depends(get_optional_current_user)] = None,
-    service: Annotated[CatalogService, Depends(get_service(CatalogService))] = None,
+    service: Annotated[CategoryService, Depends(get_service(CategoryService))] = None,
 ) -> ApiResponse[CategoryRead]:
     """API GET /categories/{id}: xem chi tiết một danh mục; danh mục đã ngưng hoạt động chỉ ADMIN xem được.
 
@@ -99,12 +99,12 @@ async def get_category(
     Input:
         id (UUID): ID danh mục.
         current_user (User | None): Người dùng hiện tại nếu đã đăng nhập.
-        service (CatalogService): Service danh mục/địa điểm được inject.
+        service (CategoryService): Service danh mục được inject.
     Output:
         ApiResponse[CategoryRead]: Thông tin danh mục.
     """
     is_admin = bool(current_user and current_user.role == UserRole.ADMIN)
-    category = await service.get_category(id, is_admin=is_admin)
+    category = await service.get(id, is_admin=is_admin)
     return ApiResponse(data=CategoryRead.model_validate(category))
 
 
@@ -117,18 +117,18 @@ async def get_category(
 )
 async def create_category(
     data: Annotated[CategoryCreate, Body(examples=[examples.CATEGORY_CREATE])],
-    service: Annotated[CatalogService, Depends(get_service(CatalogService))],
+    service: Annotated[CategoryService, Depends(get_service(CategoryService))],
 ) -> ApiResponse[CategoryRead]:
     """API POST /categories: tạo danh mục mới (chỉ ADMIN).
 
     \f
     Input:
         data (CategoryCreate): Tên và mô tả danh mục.
-        service (CatalogService): Service danh mục/địa điểm được inject.
+        service (CategoryService): Service danh mục được inject.
     Output:
         ApiResponse[CategoryRead]: Danh mục vừa tạo (HTTP 201).
     """
-    category = await service.create_category(data)
+    category = await service.create(data)
     return ApiResponse(
         message="Tạo danh mục thành công",
         data=CategoryRead.model_validate(category),
@@ -144,7 +144,7 @@ async def create_category(
 async def update_category(
     id: Annotated[UUID, Path(json_schema_extra={"example": examples.CATEGORY_ID})],
     data: Annotated[CategoryUpdate, Body(examples=[examples.CATEGORY_UPDATE])],
-    service: Annotated[CatalogService, Depends(get_service(CatalogService))],
+    service: Annotated[CategoryService, Depends(get_service(CategoryService))],
 ) -> ApiResponse[CategoryRead]:
     """API PUT /categories/{id}: cập nhật toàn bộ thông tin danh mục (chỉ ADMIN).
 
@@ -152,11 +152,11 @@ async def update_category(
     Input:
         id (UUID): ID danh mục.
         data (CategoryUpdate): Tên, mô tả và trạng thái mới.
-        service (CatalogService): Service danh mục/địa điểm được inject.
+        service (CategoryService): Service danh mục được inject.
     Output:
         ApiResponse[CategoryRead]: Danh mục sau khi cập nhật.
     """
-    category = await service.update_category(id, data)
+    category = await service.update(id, data)
     return ApiResponse(
         message="Cập nhật danh mục thành công",
         data=CategoryRead.model_validate(category),
@@ -172,7 +172,7 @@ async def update_category(
 async def patch_category(
     id: Annotated[UUID, Path(json_schema_extra={"example": examples.CATEGORY_ID})],
     data: Annotated[CategoryPatch, Body(examples=[examples.CATEGORY_PATCH])],
-    service: Annotated[CatalogService, Depends(get_service(CatalogService))],
+    service: Annotated[CategoryService, Depends(get_service(CategoryService))],
 ) -> ApiResponse[CategoryRead]:
     """API PATCH /categories/{id}: cập nhật một phần thông tin danh mục (chỉ ADMIN).
 
@@ -180,11 +180,11 @@ async def patch_category(
     Input:
         id (UUID): ID danh mục.
         data (CategoryPatch): Các trường cần thay đổi.
-        service (CatalogService): Service danh mục/địa điểm được inject.
+        service (CategoryService): Service danh mục được inject.
     Output:
         ApiResponse[CategoryRead]: Danh mục sau khi cập nhật.
     """
-    category = await service.patch_category(id, data)
+    category = await service.patch(id, data)
     return ApiResponse(
         message="Cập nhật danh mục thành công",
         data=CategoryRead.model_validate(category),
@@ -199,18 +199,18 @@ async def patch_category(
 )
 async def delete_category(
     id: UUID,
-    service: Annotated[CatalogService, Depends(get_service(CatalogService))],
+    service: Annotated[CategoryService, Depends(get_service(CategoryService))],
 ) -> ApiResponse[None]:
     """API DELETE /categories/{id}: xóa vĩnh viễn danh mục chưa được tin nào sử dụng (chỉ ADMIN).
 
     \f
     Input:
         id (UUID): ID danh mục.
-        service (CatalogService): Service danh mục/địa điểm được inject.
+        service (CategoryService): Service danh mục được inject.
     Output:
         ApiResponse[None]: Thông báo xóa thành công.
     """
-    await service.delete_category(id)
+    await service.delete(id)
     return ApiResponse(message="Xóa danh mục thành công", data=None)
 
 
@@ -226,7 +226,7 @@ async def list_locations(
         bool | None, Query(description="Lọc theo trạng thái kích hoạt")
     ] = None,
     current_user: Annotated[User | None, Depends(get_optional_current_user)] = None,
-    service: Annotated[CatalogService, Depends(get_service(CatalogService))] = None,
+    service: Annotated[LocationService, Depends(get_service(LocationService))] = None,
 ) -> PaginatedResponse[LocationRead]:
     """API GET /locations: danh sách địa điểm có tìm kiếm và phân trang.
 
@@ -238,14 +238,14 @@ async def list_locations(
         keyword (str | None): Từ khóa tìm trong tên và mô tả.
         is_active (bool | None): Lọc theo trạng thái (chỉ có tác dụng với ADMIN).
         current_user (User | None): Người dùng hiện tại nếu đã đăng nhập.
-        service (CatalogService): Service danh mục/địa điểm được inject.
+        service (LocationService): Service địa điểm được inject.
     Output:
         PaginatedResponse[LocationRead]: Trang danh sách địa điểm.
     """
     effective_is_active = (
         is_active if (current_user and current_user.role == UserRole.ADMIN) else True
     )
-    items, total = await service.list_locations(
+    items, total = await service.list_items(
         offset=pagination.offset,
         limit=pagination.page_size,
         keyword=keyword,
@@ -270,7 +270,7 @@ async def list_locations(
 async def get_location(
     id: Annotated[UUID, Path(json_schema_extra={"example": examples.LOCATION_ID})],
     current_user: Annotated[User | None, Depends(get_optional_current_user)] = None,
-    service: Annotated[CatalogService, Depends(get_service(CatalogService))] = None,
+    service: Annotated[LocationService, Depends(get_service(LocationService))] = None,
 ) -> ApiResponse[LocationRead]:
     """API GET /locations/{id}: xem chi tiết một địa điểm; địa điểm đã ngưng hoạt động chỉ ADMIN xem được.
 
@@ -278,12 +278,12 @@ async def get_location(
     Input:
         id (UUID): ID địa điểm.
         current_user (User | None): Người dùng hiện tại nếu đã đăng nhập.
-        service (CatalogService): Service danh mục/địa điểm được inject.
+        service (LocationService): Service địa điểm được inject.
     Output:
         ApiResponse[LocationRead]: Thông tin địa điểm.
     """
     is_admin = bool(current_user and current_user.role == UserRole.ADMIN)
-    location = await service.get_location(id, is_admin=is_admin)
+    location = await service.get(id, is_admin=is_admin)
     return ApiResponse(data=LocationRead.model_validate(location))
 
 
@@ -296,18 +296,18 @@ async def get_location(
 )
 async def create_location(
     data: Annotated[LocationCreate, Body(examples=[examples.LOCATION_CREATE])],
-    service: Annotated[CatalogService, Depends(get_service(CatalogService))],
+    service: Annotated[LocationService, Depends(get_service(LocationService))],
 ) -> ApiResponse[LocationRead]:
     """API POST /locations: tạo địa điểm mới (chỉ ADMIN).
 
     \f
     Input:
         data (LocationCreate): Tên và mô tả địa điểm.
-        service (CatalogService): Service danh mục/địa điểm được inject.
+        service (LocationService): Service địa điểm được inject.
     Output:
         ApiResponse[LocationRead]: Địa điểm vừa tạo (HTTP 201).
     """
-    location = await service.create_location(data)
+    location = await service.create(data)
     return ApiResponse(
         message="Tạo địa điểm thành công",
         data=LocationRead.model_validate(location),
@@ -323,7 +323,7 @@ async def create_location(
 async def update_location(
     id: Annotated[UUID, Path(json_schema_extra={"example": examples.LOCATION_ID})],
     data: Annotated[LocationUpdate, Body(examples=[examples.LOCATION_UPDATE])],
-    service: Annotated[CatalogService, Depends(get_service(CatalogService))],
+    service: Annotated[LocationService, Depends(get_service(LocationService))],
 ) -> ApiResponse[LocationRead]:
     """API PUT /locations/{id}: cập nhật toàn bộ thông tin địa điểm (chỉ ADMIN).
 
@@ -331,11 +331,11 @@ async def update_location(
     Input:
         id (UUID): ID địa điểm.
         data (LocationUpdate): Tên, mô tả và trạng thái mới.
-        service (CatalogService): Service danh mục/địa điểm được inject.
+        service (LocationService): Service địa điểm được inject.
     Output:
         ApiResponse[LocationRead]: Địa điểm sau khi cập nhật.
     """
-    location = await service.update_location(id, data)
+    location = await service.update(id, data)
     return ApiResponse(
         message="Cập nhật địa điểm thành công",
         data=LocationRead.model_validate(location),
@@ -351,7 +351,7 @@ async def update_location(
 async def patch_location(
     id: Annotated[UUID, Path(json_schema_extra={"example": examples.LOCATION_ID})],
     data: Annotated[LocationPatch, Body(examples=[examples.LOCATION_PATCH])],
-    service: Annotated[CatalogService, Depends(get_service(CatalogService))],
+    service: Annotated[LocationService, Depends(get_service(LocationService))],
 ) -> ApiResponse[LocationRead]:
     """API PATCH /locations/{id}: cập nhật một phần thông tin địa điểm (chỉ ADMIN).
 
@@ -359,11 +359,11 @@ async def patch_location(
     Input:
         id (UUID): ID địa điểm.
         data (LocationPatch): Các trường cần thay đổi.
-        service (CatalogService): Service danh mục/địa điểm được inject.
+        service (LocationService): Service địa điểm được inject.
     Output:
         ApiResponse[LocationRead]: Địa điểm sau khi cập nhật.
     """
-    location = await service.patch_location(id, data)
+    location = await service.patch(id, data)
     return ApiResponse(
         message="Cập nhật địa điểm thành công",
         data=LocationRead.model_validate(location),
@@ -378,16 +378,16 @@ async def patch_location(
 )
 async def delete_location(
     id: UUID,
-    service: Annotated[CatalogService, Depends(get_service(CatalogService))],
+    service: Annotated[LocationService, Depends(get_service(LocationService))],
 ) -> ApiResponse[None]:
     """API DELETE /locations/{id}: xóa vĩnh viễn địa điểm chưa được tin nào sử dụng (chỉ ADMIN).
 
     \f
     Input:
         id (UUID): ID địa điểm.
-        service (CatalogService): Service danh mục/địa điểm được inject.
+        service (LocationService): Service địa điểm được inject.
     Output:
         ApiResponse[None]: Thông báo xóa thành công.
     """
-    await service.delete_location(id)
+    await service.delete(id)
     return ApiResponse(message="Xóa địa điểm thành công", data=None)
