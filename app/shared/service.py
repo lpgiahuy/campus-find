@@ -1,5 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.base import Base
+
 
 class BaseService:
     """
@@ -16,5 +18,15 @@ class BaseService:
         Output:
             None.
         """
-        self.db = db
+        self._db = db
 
+    async def _save(self, entity: Base) -> None:
+        """Ghi thay đổi xuống DB rồi đọc lại các giá trị DB tự đặt (created_at, updated_at...).
+
+        Input:
+            entity (Base): Đối tượng model vừa thay đổi.
+        Output:
+            None.
+        """
+        await self._db.flush()
+        await self._db.refresh(entity)

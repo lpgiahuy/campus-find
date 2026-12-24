@@ -1,8 +1,9 @@
 """Reports Data Access Repository."""
+from abc import ABC, abstractmethod
 from uuid import UUID
 
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
 from app.db.models import FoundReport, LostReport
 from app.shared.enums import SortOrder
@@ -11,32 +12,18 @@ from app.shared.repository import BaseRepository
 Report = LostReport | FoundReport
 
 
-class ReportRepository(BaseRepository[Report]):
-    """Dùng chung cho lost_reports và found_reports (khác nhau ở cột thời gian)."""
+class ReportRepository(BaseRepository[Report], ABC):
+    """Repository trừu tượng dùng chung cho lost_reports và found_reports."""
 
-    def __init__(self, db: AsyncSession, model: type[Report], time_field: str):
-        """Khởi tạo repository cho một loại tin.
-
-        Input:
-            db (AsyncSession): Session DB.
-            model (type[Report]): LostReport hoặc FoundReport.
-            time_field (str): Tên cột thời gian dùng để sắp xếp ("lost_at" / "found_at").
-        Output:
-            None.
-        """
-        super().__init__(db, model)
-        self.time_column = getattr(model, time_field)
-
-    async def get_for_update(self, report_id: UUID) -> Report | None:
-        """Đọc tin và khóa dòng tới hết transaction, chặn ghi đè trạng thái do bàn giao đặt.
+    @abstractmethod
+    def _time_column(self) -> InstrumentedAttribute:
+        """Cột thời gian dùng để sắp xếp (lost_at / found_at).
 
         Input:
-            report_id (UUID): ID tin.
+            Không có.
         Output:
-            Report | None: Tin đã khóa, hoặc None nếu không tồn tại.
+            InstrumentedAttribute: Cột của model.
         """
-        stmt = select(self.model).where(self.model.id == report_id).with_for_update()
-        return (await self.db.execute(stmt)).scalar_one_or_none()
 
     async def list_reports(
         self,
@@ -72,17 +59,65 @@ class ReportRepository(BaseRepository[Report]):
             filters.append(self.model.user_id == user_id)
 
         count_stmt = select(func.count()).select_from(self.model).where(*filters)
-        total = (await self.db.execute(count_stmt)).scalar_one()
+        total = (await self._db.execute(count_stmt)).scalar_one()
 
         stmt = (
             select(self.model)
             .where(*filters)
             .order_by(
-                self.time_column.desc() if order == SortOrder.DESC else self.time_column.asc(),
+                self._time_column().desc() if order == SortOrder.DESC else self._time_column().asc(),
                 self.model.id,
             )
             .offset(offset)
             .limit(limit)
         )
-        items = list((await self.db.execute(stmt)).scalars().all())
+        items = list((await self._db.execute(stmt)).scalars().all())
         return items, total
+
+
+class LostReportRepository(ReportRepository):
+    """Repository truy cập bảng lost_reports."""
+
+    def _get_model(self) -> type[LostReport]:
+        """Repository quản lý model LostReport.
+
+        Input:
+            Không có.
+        Output:
+            type[LostReport]: Lớp model.
+        """
+        return LostReport
+
+    def _time_column(self) -> InstrumentedAttribute:
+        """Sắp xếp theo thời điểm mất.
+
+        Input:
+            Không có.
+        Output:
+            InstrumentedAttribute: Cột của model.
+        """
+        return LostReport.lost_at
+
+
+class FoundReportRepository(ReportRepository):
+    """Repository truy cập bảng found_reports."""
+
+    def _get_model(self) -> type[FoundReport]:
+        """Repository quản lý model FoundReport.
+
+        Input:
+            Không có.
+        Output:
+            type[FoundReport]: Lớp model.
+        """
+        return FoundReport
+
+    def _time_column(self) -> InstrumentedAttribute:
+        """Sắp xếp theo thời điểm nhặt.
+
+        Input:
+            Không có.
+        Output:
+            InstrumentedAttribute: Cột của model.
+        """
+        return FoundReport.found_at

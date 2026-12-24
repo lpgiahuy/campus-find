@@ -13,8 +13,8 @@ from app.core.dependencies import (
     get_service,
 )
 from app.db.models import User
-from app.modules.matching.repository import Side
 from app.modules.matching.service import MatchingService
+from app.modules.matching.sides import Side
 from app.modules.reports.schemas import (
     FoundReportCreate,
     FoundReportPatch,
@@ -82,7 +82,7 @@ def build_report_router(
         APIRouter: Router đã đăng ký đủ 5 endpoint.
     """
     router = APIRouter(prefix=prefix, tags=[tag])
-    label = service_cls.label
+    label = service_cls.get_label()
     Service = Annotated[service_cls, Depends(get_service(service_cls))]
     Matching = Annotated[MatchingService, Depends(get_service(MatchingService))]
     CurrentUser = Annotated[User, Depends(get_current_user)]

@@ -1,12 +1,12 @@
 """Handover Business Logic Service."""
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import ConflictError
 from app.db.models import HandoverRecord, User
 from app.modules.claims.service import ClaimService
+from app.modules.handovers.policies import HANDOVER_POLICIES
+from app.modules.handovers.repository import HandoverRepository
 from app.modules.handovers.schemas import HandoverCreate, HandoverRead
-from app.shared.enums import ClaimStatus, HandoverMethod
-from app.shared.repository import BaseRepository
+from app.shared.enums import ClaimStatus
 from app.shared.service import BaseService
 from app.shared.utils import handle_unique_violation
 
@@ -22,8 +22,8 @@ class HandoverService(BaseService):
             None.
         """
         super().__init__(db)
-        self.claim_service = ClaimService(db)
-        self.handovers = BaseRepository(db, HandoverRecord)
+        self._claim_service = ClaimService(db)
+        self._handovers = HandoverRepository(db)
 
     async def create(self, data: HandoverCreate, admin: User) -> HandoverRead:
         """Lập biên bản bàn giao cho claim APPROVED trong một transaction.
@@ -43,17 +43,13 @@ class HandoverService(BaseService):
             ConflictError: Claim không ở trạng thái APPROVED, hai bên chưa cùng xác nhận,
                 hoặc tin đã được bàn giao.
         """
-        claim, found, lost = await self.claim_service.lock_for_decision(
+        claim, found, lost = await self._claim_service.lock_for_decision(
             data.claim_id, admin, {ClaimStatus.APPROVED}
         )
-        # IN_PERSON: ADMIN không có mặt, nên cần chính hai bên xác nhận trong ứng dụng.
-        # ADMIN_ASSISTED: ADMIN chứng kiến trực tiếp, không bắt buộc.
-        if data.method == HandoverMethod.IN_PERSON and not (
-            claim.claimant_handover_confirmed_at and claim.finder_handover_confirmed_at
-        ):
-            raise ConflictError("Hai bên chưa cùng xác nhận đã giao nhận")
+        HANDOVER_POLICIES[data.method].ensure_ready(claim)
+
         async with handle_unique_violation("Tin này đã được bàn giao"):
-            record = await self.handovers.create(
+            record = await self._handovers.create(
                 HandoverRecord(
                     claim_id=claim.id,
                     verified_by=admin.id,
@@ -61,7 +57,7 @@ class HandoverService(BaseService):
                     confirmation_note=data.confirmation_note,
                 )
             )
-            await self.claim_service.complete(claim, found, lost, admin)
-            await self.db.flush()
-        await self.db.refresh(record)
+            await self._claim_service.complete(claim, found, lost, admin)
+            await self._db.flush()
+        await self._db.refresh(record)
         return HandoverRead.model_validate(record)

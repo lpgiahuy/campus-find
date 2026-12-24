@@ -28,7 +28,7 @@ class AuthService(BaseService):
             None.
         """
         super().__init__(db)
-        self.users = UserRepository(db)
+        self._users = UserRepository(db)
 
     async def register(self, data: RegisterRequest) -> User:
         """Tạo tài khoản USER mới với mật khẩu đã băm.
@@ -50,14 +50,14 @@ class AuthService(BaseService):
             role=UserRole.USER.value,
         )
         try:
-            await self.users.create(user)
+            await self._users.create(user)
         except IntegrityError as exc:
             # 23505 = unique_violation. Bảng users chỉ có id (DB tự sinh) và lower(email) là
             # UNIQUE, nên lỗi này luôn là trùng email — kể cả khi 2 request đến cùng lúc.
             if getattr(exc.orig, "sqlstate", None) == "23505":
                 raise ConflictError("Email đã được sử dụng") from exc
             raise
-        await self.db.refresh(user)  # lấy các giá trị DB tự sinh (created_at, is_active...)
+        await self._db.refresh(user)  # lấy các giá trị DB tự sinh (created_at, is_active...)
         return user
 
     async def login(self, data: LoginRequest) -> TokenData:
@@ -73,7 +73,7 @@ class AuthService(BaseService):
             UnauthorizedError: Sai email hoặc mật khẩu.
             ForbiddenError: Tài khoản đã bị khóa.
         """
-        user = await self.users.get_by_email(data.email)
+        user = await self._users.get_by_email(data.email)
         hashed = user.password_hash if user else DUMMY_PASSWORD_HASH
         password_ok = await run_in_threadpool(verify_password, data.password, hashed)
         if user is None or not password_ok:

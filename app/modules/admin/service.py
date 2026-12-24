@@ -40,11 +40,11 @@ class AdminService(BaseService):
         high = select(func.count()).select_from(Match).where(Match.score >= THRESHOLD_HIGH)
         handovers = select(func.count()).select_from(HandoverRecord)
         return StatsRead(
-            lost=await self._count_by_status(LostReport, LostReportStatus),
-            found=await self._count_by_status(FoundReport, FoundReportStatus),
-            claims=await self._count_by_status(Claim, ClaimStatus),
-            high_matches=(await self.db.execute(high)).scalar_one(),
-            handovers=(await self.db.execute(handovers)).scalar_one(),
+            lost=await self.__count_by_status(LostReport, LostReportStatus),
+            found=await self.__count_by_status(FoundReport, FoundReportStatus),
+            claims=await self.__count_by_status(Claim, ClaimStatus),
+            high_matches=(await self._db.execute(high)).scalar_one(),
+            handovers=(await self._db.execute(handovers)).scalar_one(),
         )
 
     async def list_matches(
@@ -72,7 +72,7 @@ class AdminService(BaseService):
         elif level == MatchLevel.LOW:
             stmt = stmt.where(Match.score < THRESHOLD_MEDIUM)
         column = Match.score if sort == "score" else Match.calculated_at
-        return await self._paginate(stmt, Match, column, order, pagination, AdminMatchRead)
+        return await self.__paginate(stmt, Match, column, order, pagination, AdminMatchRead)
 
     async def list_handovers(
         self,
@@ -96,11 +96,11 @@ class AdminService(BaseService):
             stmt = stmt.where(HandoverRecord.method == method)
         if verified_by is not None:
             stmt = stmt.where(HandoverRecord.verified_by == verified_by)
-        return await self._paginate(
+        return await self.__paginate(
             stmt, HandoverRecord, HandoverRecord.handed_over_at, order, pagination, HandoverRead
         )
 
-    async def _count_by_status(self, model, statuses: type[StrEnum]) -> dict:
+    async def __count_by_status(self, model, statuses: type[StrEnum]) -> dict:
         """Đếm số bản ghi theo từng trạng thái của một bảng.
 
         Input:
@@ -109,11 +109,11 @@ class AdminService(BaseService):
         Output:
             dict: Ánh xạ trạng thái -> số lượng, trạng thái không có bản ghi là 0.
         """
-        rows = await self.db.execute(select(model.status, func.count()).group_by(model.status))
+        rows = await self._db.execute(select(model.status, func.count()).group_by(model.status))
         counts = dict(rows.all())
         return {s: counts.get(s, 0) for s in statuses}
 
-    async def _paginate(
+    async def __paginate(
         self,
         stmt: Select,
         model,
@@ -135,10 +135,10 @@ class AdminService(BaseService):
             PaginatedData: Danh sách item của trang cùng total, page, page_size, total_pages.
         """
         total = (
-            await self.db.execute(select(func.count()).select_from(stmt.subquery()))
+            await self._db.execute(select(func.count()).select_from(stmt.subquery()))
         ).scalar_one()
         ordered = column.desc() if order == SortOrder.DESC else column.asc()
-        rows = await self.db.execute(
+        rows = await self._db.execute(
             stmt.order_by(ordered, model.id).offset(pagination.offset).limit(pagination.page_size)
         )
         return PaginatedData(

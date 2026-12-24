@@ -23,7 +23,7 @@ class UserService(BaseService):
             None.
         """
         super().__init__(db)
-        self.users = UserRepository(db)
+        self._users = UserRepository(db)
 
     async def list_users(
         self,
@@ -44,7 +44,7 @@ class UserService(BaseService):
         Output:
             tuple[list[User], int]: (danh sách người dùng, tổng số khớp bộ lọc).
         """
-        return await self.users.list_users(
+        return await self._users.list_users(
             keyword=keyword,
             role=role,
             is_active=is_active,
@@ -62,7 +62,7 @@ class UserService(BaseService):
         Raises:
             NotFoundError: Người dùng không tồn tại.
         """
-        user = await self.users.get_by_id(user_id)
+        user = await self._users.get_by_id(user_id)
         if not user:
             raise NotFoundError("Người dùng không tồn tại")
         return user
@@ -90,8 +90,7 @@ class UserService(BaseService):
                 )
             raise BusinessLogicError("Không thể khóa tài khoản của Quản trị viên khác")
         target_user.is_active = is_active
-        await self.db.flush()
-        await self.db.refresh(target_user)
+        await self._save(target_user)
         return target_user
 
     async def update_profile(self, user_id: UUID, data: UserProfileUpdate) -> User:
@@ -108,6 +107,5 @@ class UserService(BaseService):
         user = await self.get_user_by_id(user_id)
         for field, value in data.model_dump(exclude_unset=True).items():
             setattr(user, field, value)
-        await self.db.flush()
-        await self.db.refresh(user)
+        await self._save(user)
         return user

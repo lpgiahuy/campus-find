@@ -1,17 +1,15 @@
 """Matching Data Access Repository."""
 
 from datetime import timedelta
-from typing import Literal, NamedTuple, TypeVar
 from uuid import UUID
 
 from sqlalchemy import delete, extract, func, select, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import InstrumentedAttribute
 
 from app.db.models import FoundReport, LostReport, Match
 from app.modules.matching.engine.scorer import THRESHOLD_HIGH
-from app.shared.enums import FoundReportStatus, LostReportStatus
+from app.modules.matching.sides import SIDES, Side
+from app.modules.reports.repository import Report
 from app.shared.repository import BaseRepository
 
 # ponytail: hằng số cố định; hẹp lại nếu điểm thời gian của scorer (#11)
@@ -20,48 +18,18 @@ from app.shared.repository import BaseRepository
 CANDIDATE_WINDOW = timedelta(days=14)
 CANDIDATE_LIMIT = 50
 
-CandidateT = TypeVar("CandidateT", LostReport, FoundReport)
-
-Side = Literal["lost", "found"]
-
-
-class SideConfig(NamedTuple):
-    """Cột / model của bảng matches nhìn từ một phía."""
-
-    source_col: InstrumentedAttribute  # cột trỏ tới tin nguồn
-    other_col: InstrumentedAttribute  # cột trỏ tới tin bên kia
-    other_model: type[LostReport] | type[FoundReport]
-    other_open: str  # trạng thái mở của tin bên kia
-
-
-SIDES: dict[str, SideConfig] = {
-    "lost": SideConfig(
-        Match.lost_report_id, Match.found_report_id, FoundReport, FoundReportStatus.OPEN
-    ),
-    "found": SideConfig(
-        Match.found_report_id, Match.lost_report_id, LostReport, LostReportStatus.OPEN
-    ),
-}
-
-
-SOURCE_MODELS = {
-    "lost": (LostReport, LostReportStatus.OPEN),
-    "found": (FoundReport, FoundReportStatus.OPEN),
-}
-
-
 class MatchingRepository(BaseRepository[Match]):
     """Lọc ứng viên lost–found (#10) và lưu / đọc bảng `matches` (#12)."""
 
-    def __init__(self, db: AsyncSession):
-        """Khởi tạo repository cho model Match.
+    def _get_model(self) -> type[Match]:
+        """Repository quản lý model Match.
 
         Input:
-            db (AsyncSession): Session DB.
+            Không có.
         Output:
-            None.
+            type[Match]: Lớp model.
         """
-        super().__init__(db, Match)
+        return Match
 
     async def find_found_candidates(self, lost: LostReport) -> list[FoundReport]:
         """Tìm các tin nhặt có thể khớp với một tin mất.
@@ -71,9 +39,7 @@ class MatchingRepository(BaseRepository[Match]):
         Output:
             list[FoundReport]: Tối đa CANDIDATE_LIMIT tin nhặt ứng viên, gần thời điểm nhất trước.
         """
-        return await self._candidates(
-            FoundReport, FoundReport.found_at, FoundReportStatus.OPEN, lost
-        )
+        return await self.find_candidates("lost", lost)
 
     async def find_lost_candidates(self, found: FoundReport) -> list[LostReport]:
         """Tìm các tin mất có thể khớp với một tin nhặt.
@@ -83,36 +49,26 @@ class MatchingRepository(BaseRepository[Match]):
         Output:
             list[LostReport]: Tối đa CANDIDATE_LIMIT tin mất ứng viên, gần thời điểm nhất trước.
         """
-        return await self._candidates(
-            LostReport, LostReport.lost_at, LostReportStatus.OPEN, found
-        )
+        return await self.find_candidates("found", found)
 
-    async def _candidates(
-        self,
-        model: type[CandidateT],
-        time_column: InstrumentedAttribute,
-        open_status: str,
-        source: LostReport | FoundReport,
-    ) -> list[CandidateT]:
+    async def find_candidates(self, side: Side, source: Report) -> list[Report]:
         """Lọc ứng viên bên kia: cùng danh mục, còn OPEN, khác chủ tin, trong cửa sổ ±14 ngày.
 
         Input:
-            model (type[CandidateT]): Model của tin bên kia.
-            time_column (InstrumentedAttribute): Cột thời gian của tin bên kia.
-            open_status (str): Giá trị trạng thái OPEN của tin bên kia.
-            source (LostReport | FoundReport): Tin nguồn.
+            side (Side): Phía của tin nguồn.
+            source (Report): Tin nguồn.
         Output:
-            list[CandidateT]: Ứng viên sắp theo độ lệch thời gian tăng dần (tối đa CANDIDATE_LIMIT).
+            list[Report]: Ứng viên sắp theo độ lệch thời gian tăng dần (tối đa CANDIDATE_LIMIT).
         """
-        if isinstance(source, LostReport):
-            source_time = source.lost_at
-        else:
-            source_time = source.found_at
+        view = SIDES[side]
+        model = view.other_model
+        time_column = view.other_time_col
+        source_time = view.source_time(source)
         stmt = (
             select(model)
             .where(
                 model.category_id == source.category_id,
-                model.status == open_status,
+                model.status == view.other_open,
                 model.user_id != source.user_id,
                 time_column.between(
                     source_time - CANDIDATE_WINDOW, source_time + CANDIDATE_WINDOW
@@ -121,7 +77,7 @@ class MatchingRepository(BaseRepository[Match]):
             .order_by(func.abs(extract("epoch", time_column - source_time)), model.id)
             .limit(CANDIDATE_LIMIT)
         )
-        return list((await self.db.execute(stmt)).scalars().all())
+        return list((await self._db.execute(stmt)).scalars().all())
 
     async def replace_for(self, side: Side, source_id: UUID, rows: list[dict]) -> None:
         """Thay toàn bộ match của tin nguồn bằng rows: xóa cặp không còn đạt, upsert phần còn lại.
@@ -137,7 +93,7 @@ class MatchingRepository(BaseRepository[Match]):
         """
         cfg = SIDES[side]
         keep_ids = [row[cfg.other_col.key] for row in rows]
-        await self.db.execute(
+        await self._db.execute(
             delete(Match).where(
                 cfg.source_col == source_id, cfg.other_col.not_in(keep_ids)
             )
@@ -146,7 +102,7 @@ class MatchingRepository(BaseRepository[Match]):
             return
         stmt = insert(Match).values(rows)
         new = stmt.excluded
-        await self.db.execute(
+        await self._db.execute(
             stmt.on_conflict_do_update(
                 constraint="uq_match_lost_found",
                 set_={
@@ -188,7 +144,7 @@ class MatchingRepository(BaseRepository[Match]):
             # replace_for ghi bằng Core → làm mới object Match có sẵn trong session.
             .execution_options(populate_existing=True)
         )
-        rows = (await self.db.execute(stmt)).all()
+        rows = (await self._db.execute(stmt)).all()
         return [(match, other) for match, other in rows]
 
     async def mark_seen(self, side: Side, match_ids: list[UUID]) -> None:
@@ -202,9 +158,9 @@ class MatchingRepository(BaseRepository[Match]):
         """
         if not match_ids:
             return
-        seen = getattr(Match, f"{side}_seen_at")
-        notified = getattr(Match, f"{side}_notified_at")
-        await self.db.execute(
+        seen = SIDES[side].seen_col
+        notified = SIDES[side].notified_col
+        await self._db.execute(
             update(Match)
             .where(Match.id.in_(match_ids), notified.is_not(None), seen.is_(None))
             .values({seen.key: func.now()})
@@ -224,23 +180,22 @@ class MatchingRepository(BaseRepository[Match]):
         Output:
             list[tuple[Match, LostReport | FoundReport]]: Các cặp (match, tin bên kia), điểm giảm dần.
         """
-        source_col, other_col, other_model, other_open = SIDES[side]
-        source_model, source_open = SOURCE_MODELS[side]
+        cfg = SIDES[side]
         stmt = (
-            select(Match, other_model)
-            .join(source_model, source_model.id == source_col)
-            .join(other_model, other_model.id == other_col)
+            select(Match, cfg.other_model)
+            .join(cfg.source_model, cfg.source_model.id == cfg.source_col)
+            .join(cfg.other_model, cfg.other_model.id == cfg.other_col)
             .where(
-                source_model.user_id == user_id,
-                source_model.status == source_open,
-                other_model.status == other_open,
+                cfg.source_model.user_id == user_id,
+                cfg.source_model.status == cfg.source_open,
+                cfg.other_model.status == cfg.other_open,
                 Match.score >= THRESHOLD_HIGH,
-                getattr(Match, f"{side}_notified_at").is_not(None),
-                getattr(Match, f"{side}_seen_at").is_(None),
+                cfg.notified_col.is_not(None),
+                cfg.seen_col.is_(None),
             )
             .order_by(Match.score.desc(), Match.id)
         )
-        return [(match, other) for match, other in (await self.db.execute(stmt)).all()]
+        return [(match, other) for match, other in (await self._db.execute(stmt)).all()]
 
     async def mark_read(self, side: Side, match_id: UUID, user_id: UUID) -> bool:
         """Đánh dấu đã đọc thông báo của một match nếu tin nguồn thuộc người dùng (giữ mốc cũ nếu đã đọc).
@@ -252,16 +207,17 @@ class MatchingRepository(BaseRepository[Match]):
         Output:
             bool: True nếu tìm thấy thông báo hợp lệ ở phía này.
         """
-        source_col = SIDES[side][0]
-        source_model = SOURCE_MODELS[side][0]
-        seen = getattr(Match, f"{side}_seen_at")
-        result = await self.db.execute(
+        cfg = SIDES[side]
+        seen = cfg.seen_col
+        result = await self._db.execute(
             update(Match)
             .where(
                 Match.id == match_id,
-                getattr(Match, f"{side}_notified_at").is_not(None),
-                source_col.in_(
-                    select(source_model.id).where(source_model.user_id == user_id)
+                cfg.notified_col.is_not(None),
+                cfg.source_col.in_(
+                    select(cfg.source_model.id).where(
+                        cfg.source_model.user_id == user_id
+                    )
                 ),
             )
             .values({seen.key: func.coalesce(seen, func.now())})
