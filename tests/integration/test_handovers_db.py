@@ -33,6 +33,7 @@ from app.modules.claims.schemas import (
 from app.modules.claims.service import ClaimService
 from app.modules.handovers.schemas import HandoverCreate
 from app.modules.handovers.service import HandoverService
+from app.modules.reports.service import FoundReportService
 from app.shared.enums import ClaimStatus, FoundReportStatus, LostReportStatus, UserRole
 
 TEST_URL = os.getenv("TEST_DATABASE_URL")
@@ -110,6 +111,7 @@ async def env():
                 "session": session,
                 "claims": svc,
                 "handovers": HandoverService(session),
+                "founds": FoundReportService(session),
                 "claim": claim,
                 **users,
                 **reports,
@@ -342,3 +344,35 @@ async def test_dispute_cancels_claim_and_keeps_reports_open(env):
     # Tin nhặt vẫn nhận claim của người khác và duyệt được
     c2 = await approved(env, "other")
     assert await status_of(env, Claim, c2) == ClaimStatus.APPROVED
+
+
+@pytest.mark.parametrize("closer", ["finder", "admin"])
+async def test_close_found_report_refused_while_a_claim_is_approved(env, closer):
+    c1 = await approved(env)
+    c2 = await env["claim"]("other", "found")
+    with pytest.raises(ConflictError):
+        await env["founds"].close(env["found"].id, env[closer])
+    assert await status_of(env, FoundReport, env["found"].id) == FoundReportStatus.OPEN
+    assert await status_of(env, Claim, c2) == ClaimStatus.PENDING
+
+    # Gỡ claim đã duyệt rồi thì đóng được.
+    await env["claims"].reject(c1, ClaimReject(review_note="không khớp"), env["admin"])
+    closed = await env["founds"].close(env["found"].id, env[closer])
+    assert closed.status == FoundReportStatus.CLOSED
+    assert await status_of(env, Claim, c1) == ClaimStatus.REJECTED
+
+
+async def test_close_found_report_cancels_only_its_waiting_claims(env):
+    pending = await env["claim"]("claimant", "found", "lost")
+    withdrawn = await env["claim"]("other", "found")
+    await env["claims"].withdraw(withdrawn, env["other"])
+    elsewhere = await env["claim"]("claimant", "found2", "lost")  # cùng tin mất, khác tin nhặt
+
+    await env["founds"].close(env["found"].id, env["finder"])
+
+    assert await status_of(env, FoundReport, env["found"].id) == FoundReportStatus.CLOSED
+    assert await status_of(env, Claim, pending) == ClaimStatus.CANCELLED
+    assert (await env["session"].get(Claim, pending)).review_note == "Tin nhặt đã được đóng"
+    assert await status_of(env, Claim, withdrawn) == ClaimStatus.WITHDRAWN
+    assert await status_of(env, Claim, elsewhere) == ClaimStatus.PENDING
+    assert await status_of(env, LostReport, env["lost"].id) == LostReportStatus.OPEN
