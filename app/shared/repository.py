@@ -54,10 +54,11 @@ class BaseRepository(ABC, Generic[ModelType]):
         Input:
             entity_id (Any): Giá trị khóa chính.
         Output:
-            Select: Câu SELECT ... FOR UPDATE.
+            Select: Câu SELECT ... FOR NO KEY UPDATE.
         """
-        # SELECT ... FOR UPDATE: khóa dòng đến khi commit/rollback, tránh 2 request cùng sửa một bản ghi
-        return select(self.model).where(self.model.id == entity_id).with_for_update()
+        # SELECT ... FOR NO KEY UPDATE: khóa dòng đến khi commit/rollback, tránh 2 request cùng sửa một bản ghi
+        # key_share=True: vẫn cho request khác thêm dòng có khóa ngoại trỏ tới đây (vd matches), tránh deadlock
+        return select(self.model).where(self.model.id == entity_id).with_for_update(key_share=True)
 
     async def get_for_update(self, entity_id: Any) -> Optional[ModelType]:
         """Đọc bản ghi và khóa dòng tới hết transaction, chặn thao tác khác ghi đè.

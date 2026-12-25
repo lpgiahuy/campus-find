@@ -162,7 +162,7 @@ class ReportService(BaseService, ABC):
 
         Input:
             report_id (UUID): ID tin.
-            for_update (bool): True để khóa dòng (SELECT ... FOR UPDATE).
+            for_update (bool): True để khóa dòng (SELECT ... FOR NO KEY UPDATE).
         Output:
             Report: Tin tìm thấy.
         Raises:

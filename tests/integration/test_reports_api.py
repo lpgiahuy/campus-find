@@ -466,7 +466,7 @@ async def test_service_update_and_close_require_open():
 
 
 async def test_service_update_and_close_lock_row():
-    """Đọc tin bằng SELECT ... FOR UPDATE để không ghi đè trạng thái do bàn giao đặt."""
+    """Đọc tin bằng SELECT ... FOR NO KEY UPDATE để không ghi đè trạng thái do bàn giao đặt."""
     owner = make_user()
     service = make_service(report=make_lost(owner))
     await service.update(uuid.uuid4(), LostReportPatch(color="đen"), owner)

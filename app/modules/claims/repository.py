@@ -48,7 +48,7 @@ class ClaimRepository(BaseRepository[Claim]):
         Input:
             entity_id (UUID): ID claim.
         Output:
-            Select: Câu SELECT ... FOR UPDATE.
+            Select: Câu SELECT ... FOR NO KEY UPDATE.
         """
         return super()._lock_statement(entity_id).execution_options(populate_existing=True)
 
