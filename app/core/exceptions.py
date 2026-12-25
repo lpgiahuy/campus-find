@@ -257,7 +257,7 @@ def register_exception_handlers(app: FastAPI) -> None:
 
         return JSONResponse(
             status_code=exc.status_code,
-            headers=exc.headers, # báo client: hãy xác thực bằng Bearer token
+            headers=exc.headers,  # giữ lại header đi kèm lỗi (nếu có), không thì là None
             content={
                 "success": False,
                 "error": {

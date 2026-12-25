@@ -168,7 +168,7 @@ class SearchableRepository(BaseRepository[ModelType], ABC):
             # tạo điều kiện ILIKE cho từng cột; dấu * trải chúng thành các tham số riêng của or_ để nối bằng OR
             conditions.append(or_(*(col.ilike(kw) for col in self._search_columns())))
 
-        count_stmt = select(func.count()).select_from(self.model).where(*conditions) # dấu * trải list thành từng điều kiện, nối bằng AND;  giống .where(c1, c2) → WHERE c1 AND c2, không truyền thì nó hiểu truyền cả cái list làm 1 tham số → sai
+        count_stmt = select(func.count()).select_from(self.model).where(*conditions)  # * trải list thành từng điều kiện, nối bằng AND
         total = (await self._db.execute(count_stmt)).scalar_one()
 
         stmt = (
