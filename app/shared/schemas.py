@@ -1,7 +1,30 @@
-from typing import Any, Generic, List, Optional, TypeVar
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Annotated, Any, Generic, List, Optional, TypeVar
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
 
 T = TypeVar("T")
+
+# Giới hạn trên của page để offset không vượt kiểu BIGINT của PostgreSQL.
+MAX_PAGE = 1_000_000
+
+
+def reject_nul(value: Any) -> Any:
+    """Từ chối chuỗi chứa ký tự NUL vì PostgreSQL không lưu được ký tự này.
+
+    Input:
+        value (Any): Giá trị cần kiểm tra; giá trị không phải chuỗi được giữ nguyên.
+    Output:
+        Any: Chính giá trị đầu vào nếu hợp lệ.
+    Raises:
+        ValueError: Chuỗi chứa ký tự NUL.
+    """
+    # "\x00" là ký tự NUL: vô hình, mã số 0 (khác chữ số "0"). VD: "a\x00b" bị từ chối.
+    if isinstance(value, str) and "\x00" in value:
+        raise ValueError("Không được chứa ký tự NUL")
+    return value
+
+
+# Dùng cho từ khóa tìm kiếm trên query string (không đi qua BaseSchema).
+SearchKeyword = Annotated[str, AfterValidator(reject_nul)]
 
 
 class BaseSchema(BaseModel):
@@ -12,6 +35,20 @@ class BaseSchema(BaseModel):
         populate_by_name=True, # # trường có alias thì nhận cả tên trường lẫn alias
         str_strip_whitespace=True, # tự cắt khoảng trắng đầu/cuối của chuỗi
     )
+
+    @field_validator("*")
+    @classmethod
+    def _reject_nul(cls, value: Any) -> Any:
+        """Chặn ký tự NUL ở mọi trường chuỗi (xem reject_nul).
+
+        Input:
+            value (Any): Giá trị của trường.
+        Output:
+            Any: Giá trị ban đầu nếu hợp lệ.
+        Raises:
+            ValueError: Chuỗi chứa ký tự NUL.
+        """
+        return reject_nul(value)
 
 
 class ErrorDetail(BaseModel):
@@ -40,7 +77,7 @@ class ApiErrorResponse(BaseSchema):
 class PaginationParams(BaseModel):
     """Dependency query parameters cho phân trang dữ liệu."""
 
-    page: int = Field(default=1, ge=1, description="Số thứ tự trang (bắt đầu từ 1)")
+    page: int = Field(default=1, ge=1, le=MAX_PAGE, description="Số thứ tự trang (bắt đầu từ 1)")
     page_size: int = Field(default=20, ge=1, le=100, description="Số bản ghi trên mỗi trang (tối đa 100)")
 
     @property

@@ -20,6 +20,7 @@ from app.shared.schemas import (
     PaginatedData,
     PaginatedResponse,
     PaginationParams,
+    SearchKeyword,
 )
 from app.shared.utils import calculate_total_pages
 
@@ -35,7 +36,7 @@ router = APIRouter(prefix="/users", tags=["Users"])
 async def list_users(
     pagination: Annotated[PaginationParams, Depends(get_pagination)],
     keyword: Annotated[
-        str | None, Query(description="Tìm kiếm theo tên, email hoặc SĐT")
+        SearchKeyword | None, Query(description="Tìm kiếm theo tên, email hoặc SĐT")
     ] = None,
     role: Annotated[UserRole | None, Query(description="Lọc theo vai trò")] = None,
     is_active: Annotated[

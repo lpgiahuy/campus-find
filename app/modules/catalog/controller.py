@@ -28,6 +28,7 @@ from app.shared.schemas import (
     PaginatedData,
     PaginatedResponse,
     PaginationParams,
+    SearchKeyword,
 )
 from app.shared.utils import calculate_total_pages
 
@@ -42,7 +43,7 @@ locations_router = APIRouter(prefix="/locations", tags=["Locations"])
 )
 async def list_categories(
     pagination: Annotated[PaginationParams, Depends(get_pagination)],
-    keyword: Annotated[str | None, Query(description="Từ khóa tìm kiếm")] = None,
+    keyword: Annotated[SearchKeyword | None, Query(description="Từ khóa tìm kiếm")] = None,
     is_active: Annotated[
         bool | None, Query(description="Lọc theo trạng thái kích hoạt")
     ] = None,
@@ -221,7 +222,7 @@ async def delete_category(
 )
 async def list_locations(
     pagination: Annotated[PaginationParams, Depends(get_pagination)],
-    keyword: Annotated[str | None, Query(description="Từ khóa tìm kiếm")] = None,
+    keyword: Annotated[SearchKeyword | None, Query(description="Từ khóa tìm kiếm")] = None,
     is_active: Annotated[
         bool | None, Query(description="Lọc theo trạng thái kích hoạt")
     ] = None,

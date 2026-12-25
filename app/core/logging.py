@@ -19,14 +19,36 @@ class SafeLogFilter(logging.Filter):
         """Che (mask) mật khẩu, token, secret trong thông điệp log trước khi ghi ra.
 
         Input:
-            record (logging.LogRecord): Bản ghi log cần lọc; record.msg bị sửa tại chỗ.
+            record (logging.LogRecord): Bản ghi log cần lọc; record.msg và record.args bị sửa tại chỗ
+                nếu thông điệp chứa dữ liệu nhạy cảm.
         Output:
             bool: Luôn True (không chặn bản ghi nào, chỉ che dữ liệu nhạy cảm).
         """
-        if isinstance(record.msg, str):
-            for pattern, repl in SENSITIVE_PATTERNS:
-                record.msg = pattern.sub(repl, record.msg)
-        return True
+        try:
+            # Ghép câu mẫu (msg) với dữ liệu (args) thành câu hoàn chỉnh, vì mật khẩu có thể nằm trong args.
+            # VD: msg="body: %s", args={"password": "abc"} -> "body: {'password': 'abc'}"
+            message = record.getMessage()
+        except Exception:
+            # Dòng log viết sai thì ghép câu bị lỗi.
+            # VD: logger.info("Tuổi: %d", "abc") -> %d cần số mà đưa chữ -> TypeError
+            # Không bắt lỗi ở đây thì request bị 500 chỉ vì một dòng log sai.
+            # Trả True cho đi tiếp: lúc in, logging tự báo "Logging error" ra terminal, request vẫn chạy.
+            return True
+
+        # Chạy lần lượt từng mẫu regex, thay phần giá trị nhạy cảm bằng ******
+        masked = message
+        for pattern, repl in SENSITIVE_PATTERNS:
+            masked = pattern.sub(repl, masked)
+
+        # Chỉ ghi lại khi có dữ liệu bị che; log bình thường giữ nguyên
+        if masked != message:
+            record.msg = masked
+            # Xóa args vì lúc in, logging còn ghép msg % args thêm lần nữa.
+            # VD: logger.info("password='%s'", "abc") -> msg đã che là "password='******'"
+            #   giữ args: "password='******'" % ("abc",) -> TypeError (hết %s để điền), còn lộ "abc"
+            #   args = (): không còn gì để điền -> in thẳng "password='******'"
+            record.args = ()
+        return True  # True = cho in dòng log này, False = bỏ
 
 
 def setup_logging() -> None:

@@ -11,6 +11,7 @@ from app.core.config import settings
 async_engine = create_async_engine(
     settings.DATABASE_URL,  # chuỗi kết nối (driver asyncpg)
     echo=settings.DEBUG,    # True thì in mọi câu SQL ra log
+    hide_parameters=True,   # không in tham số SQL (email, hash mật khẩu) ra log và lỗi
     future=True,            # bật truy vấn  kiểu 2.0 (chỉ cần ở SQLAlchemy 1.4; bản 2.x đã mặc định, bỏ được)
     pool_pre_ping=True,     # kiểm tra kết nối còn sống trước khi dùng, hỏng thì mở lại
 )
