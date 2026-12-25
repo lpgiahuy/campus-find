@@ -1,7 +1,7 @@
-from pydantic import computed_field, field_validator
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
+# BaseSettings: tự đọc cấu hình từ biến môi trường / file .env và kiểm tra đúng kiểu
 class Settings(BaseSettings):
     """Cấu hình toàn ứng dụng, đọc từ biến môi trường và file .env.
 
@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     # Application Basics
     APP_NAME: str = "CampusFind API"
     APP_ENV: str = "development"
-    DEBUG: bool = True
+    DEBUG: bool = True # bật log chi tiết và in câu SQL
     API_V1_PREFIX: str = "/api/v1"
 
     # Server Settings
@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str
     SYNC_DATABASE_URL: str | None = None
 
-    @computed_field  # type: ignore[misc]
+    # URL đồng bộ cho Alembic: ưu tiên SYNC_DATABASE_URL, không có thì đổi asyncpg -> psycopg2, asyncpg: driver bất đồng bộ cho API; psycopg2: driver đồng bộ cho Alembic
     @property
     def sync_database_url(self) -> str:
         """Suy ra URL kết nối đồng bộ (psycopg2) cho Alembic nếu chưa cấu hình riêng.
@@ -41,14 +41,15 @@ class Settings(BaseSettings):
     # JWT Authentication
     JWT_SECRET_KEY: str
 
-    # CORS Origins
+    # CORS: các origin (địa chỉ frontend) được phép gọi API từ trình duyệt
     BACKEND_CORS_ORIGINS: list[str] = [
         "http://localhost:3000",
         "http://localhost:8000",
         "http://127.0.0.1:8000",
     ]
 
-    @field_validator("DEBUG", mode="before")
+    # Pydantic đã tự đổi "true"/"false"/"1"/"0"; hàm này chỉ thêm "dev"/"prod"/"release"...
+    @field_validator("DEBUG", mode="before") # chạy trước bước tự chuyển kiểu của Pydantic, v còn là giá trị thô
     @classmethod
     def parse_debug(cls, v: bool | str) -> bool:
         """Chuyển giá trị DEBUG từ chuỗi môi trường sang bool.
@@ -99,11 +100,12 @@ class Settings(BaseSettings):
             return v
         raise ValueError(v)
 
+    # Quy định cách Settings đọc cấu hình
     model_config = SettingsConfigDict(
-        env_file=".env",
-        env_file_encoding="utf-8",
-        extra="ignore",
-        case_sensitive=True,
+        env_file=".env",            # đọc từ file .env ở thư mục đang chạy lệnh
+        env_file_encoding="utf-8",  # đọc file bằng UTF-8, để chữ tiếng Việt không bị lỗi
+        extra="ignore",             # biến thừa trong .env thì bỏ qua, không báo lỗi
+        case_sensitive=True,        # tên biến phải đúng hoa/thường
     )
 
 

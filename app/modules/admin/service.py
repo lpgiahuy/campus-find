@@ -39,6 +39,15 @@ class AdminService(BaseService):
         """
         high = select(func.count()).select_from(Match).where(Match.score >= THRESHOLD_HIGH)
         handovers = select(func.count()).select_from(HandoverRecord)
+        # Các enum trạng thái (LostReportStatus, FoundReportStatus, ClaimStatus) được định nghĩa ở app/shared/enums.py; mỗi enum đi cùng model của bảng tương ứng.
+        # Ví dụ object StatsRead trả về (số liệu minh họa):
+        # {
+        #     "lost": {"OPEN": 12, "RESOLVED": 5, "CLOSED": 2},
+        #     "found": {"OPEN": 8, "RETURNED": 4, "CLOSED": 0},
+        #     "claims": {"PENDING": 3, "UNDER_REVIEW": 1, "APPROVED": 2, "REJECTED": 1, "WITHDRAWN": 0, "CANCELLED": 0, "COMPLETED": 4},
+        #     "high_matches": 6,   # số match có score >= THRESHOLD_HIGH
+        #     "handovers": 4,      # tổng số biên bản bàn giao
+        # }
         return StatsRead(
             lost=await self.__count_by_status(LostReport, LostReportStatus),
             found=await self.__count_by_status(FoundReport, FoundReportStatus),
@@ -72,6 +81,23 @@ class AdminService(BaseService):
         elif level == MatchLevel.LOW:
             stmt = stmt.where(Match.score < THRESHOLD_MEDIUM)
         column = Match.score if sort == "score" else Match.calculated_at
+        # Ví dụ object PaginatedData[AdminMatchRead] trả về (số liệu minh họa):
+        # {
+        #     "items": [
+        #         {
+        #             "id": "a1f3c2d4-0000-0000-0000-000000000001",
+        #             "lost_report_id": "b2e4d3c5-0000-0000-0000-000000000002",
+        #             "found_report_id": "c3d5e4f6-0000-0000-0000-000000000003",
+        #             "score": 86.5,
+        #             "calculated_at": "2026-12-20T09:30:00Z",
+        #             "level": "HIGH",   # tính từ score: >= 80 HIGH, >= 60 MEDIUM, còn lại LOW
+        #         },
+        #     ],
+        #     "total": 23,        # tổng số match khớp bộ lọc, không chỉ trong trang này
+        #     "page": 1,
+        #     "page_size": 10,
+        #     "total_pages": 3,   # 23 bản ghi, mỗi trang 10
+        # }
         return await self.__paginate(stmt, Match, column, order, pagination, AdminMatchRead)
 
     async def list_handovers(
@@ -96,6 +122,24 @@ class AdminService(BaseService):
             stmt = stmt.where(HandoverRecord.method == method)
         if verified_by is not None:
             stmt = stmt.where(HandoverRecord.verified_by == verified_by)
+        # Ví dụ object PaginatedData[HandoverRead] trả về (số liệu minh họa):
+        # {
+        #     "items": [
+        #         {
+        #             "id": "d4e6f5a7-0000-0000-0000-000000000001",
+        #             "claim_id": "e5f7a6b8-0000-0000-0000-000000000002",
+        #             "verified_by": "f6a8b7c9-0000-0000-0000-000000000003",
+        #             "handed_over_at": "2026-12-20T09:30:00Z",
+        #             "method": "IN_PERSON",            # hoặc "ADMIN_ASSISTED"
+        #             "confirmation_note": "Đã đối chiếu thẻ sinh viên",  # có thể là null
+        #             "created_at": "2026-12-20T09:35:00Z",
+        #         },
+        #     ],
+        #     "total": 4,         # tổng số biên bản khớp bộ lọc
+        #     "page": 1,
+        #     "page_size": 10,
+        #     "total_pages": 1,
+        # }
         return await self.__paginate(
             stmt, HandoverRecord, HandoverRecord.handed_over_at, order, pagination, HandoverRead
         )

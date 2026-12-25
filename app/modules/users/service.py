@@ -104,6 +104,7 @@ class UserService(BaseService):
         Raises:
             NotFoundError: Người dùng không tồn tại.
         """
+        # Chỉ cập nhật trường client thực sự gửi (exclude_unset), tránh ghi đè trường khác thành None, model_dump(): đổi schema thành dict.
         user = await self.get_user_by_id(user_id)
         for field, value in data.model_dump(exclude_unset=True).items():
             setattr(user, field, value)

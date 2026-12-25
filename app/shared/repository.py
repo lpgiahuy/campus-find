@@ -5,6 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import Base
 from app.shared.utils import escape_like_term
 
+# ModelType: "chỗ trống" cho một kiểu model, class con điền vào (vd BaseRepository[User]).
+# bound=Base: chỉ được điền Base hoặc class con của Base, tức model SQLAlchemy.
 ModelType = TypeVar("ModelType", bound=Base)
 
 
@@ -22,8 +24,8 @@ class BaseRepository(ABC, Generic[ModelType]):
         Output:
             None.
         """
-        self._db = db
-        self.model = self._get_model()
+        self._db = db # session của request, dùng cho mọi truy vấn
+        self.model = self._get_model() # gọi bản của class con để biết làm việc với bảng nào
 
     @abstractmethod
     def _get_model(self) -> Type[ModelType]:
@@ -54,6 +56,7 @@ class BaseRepository(ABC, Generic[ModelType]):
         Output:
             Select: Câu SELECT ... FOR UPDATE.
         """
+        # SELECT ... FOR UPDATE: khóa dòng đến khi commit/rollback, tránh 2 request cùng sửa một bản ghi
         return select(self.model).where(self.model.id == entity_id).with_for_update()
 
     async def get_for_update(self, entity_id: Any) -> Optional[ModelType]:
@@ -64,6 +67,7 @@ class BaseRepository(ABC, Generic[ModelType]):
         Output:
             Optional[ModelType]: Bản ghi đã khóa, hoặc None nếu không tồn tại.
         """
+        # Lấy bản ghi để chuẩn bị sửa: request khác muốn khóa dòng này phải đợi đến khi commit/rollback
         result = await self._db.execute(self._lock_statement(entity_id))
         return result.scalar_one_or_none()
 
@@ -98,8 +102,8 @@ class BaseRepository(ABC, Generic[ModelType]):
         Output:
             ModelType: Chính đối tượng đó sau khi flush.
         """
-        self._db.add(entity)
-        await self._db.flush()
+        self._db.add(entity) # đưa object vào session, chưa có SQL nào chạy
+        await self._db.flush() # gửi INSERT xuống database
         return entity
 
     async def delete(self, entity: ModelType) -> None:
@@ -110,8 +114,8 @@ class BaseRepository(ABC, Generic[ModelType]):
         Output:
             None.
         """
-        await self._db.delete(entity)
-        await self._db.flush()
+        await self._db.delete(entity) # đánh dấu object này cần xóa
+        await self._db.flush() # chạy DELETE trên database
 
 
 class SearchableRepository(BaseRepository[ModelType], ABC):
@@ -158,12 +162,13 @@ class SearchableRepository(BaseRepository[ModelType], ABC):
         Output:
             Tuple[List[ModelType], int]: (bản ghi của trang, tổng số khớp bộ lọc).
         """
-        conditions = [*filters]
+        conditions = [*filters] # Ví dụ: Locations.is_active = true
         if keyword:
             kw = f"%{escape_like_term(keyword.strip())}%"
+            # tạo điều kiện ILIKE cho từng cột; dấu * trải chúng thành các tham số riêng của or_ để nối bằng OR
             conditions.append(or_(*(col.ilike(kw) for col in self._search_columns())))
 
-        count_stmt = select(func.count()).select_from(self.model).where(*conditions)
+        count_stmt = select(func.count()).select_from(self.model).where(*conditions) # dấu * trải list thành từng điều kiện, nối bằng AND;  giống .where(c1, c2) → WHERE c1 AND c2, không truyền thì nó hiểu truyền cả cái list làm 1 tham số → sai
         total = (await self._db.execute(count_stmt)).scalar_one()
 
         stmt = (
@@ -174,4 +179,4 @@ class SearchableRepository(BaseRepository[ModelType], ABC):
             .limit(limit)
         )
         items = (await self._db.execute(stmt)).scalars().all()
-        return [*items], total
+        return [*items], total # đổi Sequence thành list cho đúng type hint; kèm tổng số, Sequence là tên gọi chung cho các kiểu dữ liệu có thứ tự: lấy được phần tử theo vị trí, đếm được, duyệt được. list, tuple, str đều là Sequence.

@@ -29,7 +29,7 @@ class AppException(Exception):
         Output:
             None.
         """
-        super().__init__(message)
+        super().__init__(message) # để str(exc) và log hiện thông điệp
         self.message = message
         self.status_code = status_code
         self.code = code
@@ -148,8 +148,20 @@ class BusinessLogicError(AppException):
             code="BUSINESS_RULE_VIOLATION",
             details=details,
         )
+# Ví dụ:
+#   - Gửi yêu cầu nhận đồ cho tin do chính mình đăng
+#   - Gắn tin mất đồ không phải của mình vào yêu cầu nhận
+#   - Đồng ý chia sẻ liên hệ khi hồ sơ chưa có số điện thoại
+#   - Chọn danh mục / địa điểm đã ngừng sử dụng
+#   - Admin tự khóa tài khoản của mình hoặc khóa admin khác
 
 
+
+# Đăng ký 4 handler lỗi cho app, mọi lỗi đều trả JSON {"success": false, "error": {code, message, details}}:
+#   AppException : lỗi nghiệp vụ dự án tự raise (400, 401, 403, 404, 409)
+#   RequestValidationError : client gửi sai kiểu / thiếu trường (422)
+#   HTTPException: sai đường dẫn, sai method (404, 405...)
+#   Exception: lỗi không lường trước, ghi log và trả 500
 def register_exception_handlers(app: FastAPI) -> None:
     """Đăng ký các bộ xử lý ngoại lệ tập trung để mọi lỗi trả về cùng định dạng JSON.
 
@@ -159,7 +171,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         None.
     """
 
-    @app.exception_handler(AppException)
+    @app.exception_handler(AppException) # đăng ký: gặp AppException (hoặc class con) thì gọi hàm bên dưới
     async def app_exception_handler(_: Request, exc: AppException) -> JSONResponse:
         """Chuyển AppException (và lớp con) thành response lỗi chuẩn.
 
@@ -194,6 +206,10 @@ def register_exception_handlers(app: FastAPI) -> None:
             JSONResponse: Response 422 với mã VALIDATION_ERROR và danh sách {field, message, type}.
         """
         # Chuẩn hóa lỗi validation từ Pydantic
+        # Đầu vào exc.errors(): mỗi lỗi là một dict, ví dụ
+        #   {"type": "missing", "loc": ("body", "email"), "msg": "Field required", "input": {...}}
+        #   loc = đường đi tới chỗ sai: (nơi gửi, tên trường, ...)
+        # Đầu ra: {"field": "body -> email", "message": "Field required", "type": "missing"}
         errors = []
         for err in exc.errors():
             loc = " -> ".join(str(item) for item in err.get("loc", []))
@@ -241,13 +257,13 @@ def register_exception_handlers(app: FastAPI) -> None:
 
         return JSONResponse(
             status_code=exc.status_code,
-            headers=exc.headers,
+            headers=exc.headers, # báo client: hãy xác thực bằng Bearer token
             content={
                 "success": False,
                 "error": {
-                    "code": f"HTTP_{exc.status_code}",
+                    "code": f"HTTP_{exc.status_code}", # HTTPException không có code riêng nên ghép từ mã HTTP, vd "HTTP_404"
                     "message": message,
-                    "details": exc.detail if not isinstance(exc.detail, str) else None,
+                    "details": exc.detail if not isinstance(exc.detail, str) else None, # chuỗi đã đưa vào message; chỉ giữ dict/list
                 },
             },
         )

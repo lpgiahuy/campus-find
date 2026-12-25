@@ -21,6 +21,8 @@ T = TypeVar("T")
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
+# get_service(X) chỉ tạo và trả về hàm dependency, chưa khởi tạo X.
+# Khi có request: FastAPI chạy get_db (mở session) -> gọi _get_service(db) -> nhận X(db).
 @lru_cache
 def get_service(service_cls: type[T]) -> Callable[[AsyncSession], T]:
     """Factory tạo dependency khởi tạo Service và tự inject DB session.
@@ -34,6 +36,7 @@ def get_service(service_cls: type[T]) -> Callable[[AsyncSession], T]:
         (được cache theo service_cls).
     """
 
+    # FastAPI gọi hàm này ở MỖI request (không phải lúc server khởi động).
     def _get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> T:
         """Dependency nội bộ khởi tạo service với session của request hiện tại.
 
@@ -42,8 +45,11 @@ def get_service(service_cls: type[T]) -> Callable[[AsyncSession], T]:
         Output:
             T: Instance của service_cls.
         """
+        # FastAPI đã chạy get_db trước để có db, ở đây chỉ việc tạo service,
+        # ví dụ UserService(db), rồi FastAPI đưa nó vào tham số của hàm API
         return service_cls(db)
-
+    # Chỉ trả về hàm, chưa gọi: get_service(UserService) chưa tạo UserService nào.
+    # Route khai báo Depends(hàm này), nên mỗi khi có request FastAPI mới gọi nó để tạo UserService (ví dụ)/ hoặc các service khác.
     return _get_service
 
 

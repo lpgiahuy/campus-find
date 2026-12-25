@@ -8,9 +8,9 @@ class BaseSchema(BaseModel):
     """Base schema cho toàn bộ Pydantic models trong dự án."""
 
     model_config = ConfigDict(
-        from_attributes=True,
-        populate_by_name=True,
-        str_strip_whitespace=True,
+        from_attributes=True, # đọc được từ thuộc tính object (model SQLAlchemy), không chỉ dict
+        populate_by_name=True, # # trường có alias thì nhận cả tên trường lẫn alias
+        str_strip_whitespace=True, # tự cắt khoảng trắng đầu/cuối của chuỗi
     )
 
 
@@ -19,7 +19,7 @@ class ErrorDetail(BaseModel):
 
     code: str = Field(..., description="Mã lỗi định danh (VD: NOT_FOUND, VALIDATION_ERROR)")
     message: str = Field(..., description="Thông báo lỗi thân thiện với người dùng")
-    details: Optional[Any] = Field(None, description="Chi tiết lỗi bổ sung nếu có (danh sách trường sai, debug)")
+    details: Optional[Any] = Field(None, description="Chi tiết lỗi bổ sung nếu có (danh sách trường sai, debug)") # không bắt buộc, mặc định None
 
 
 class ApiResponse(BaseSchema, Generic[T]):
@@ -36,7 +36,7 @@ class ApiErrorResponse(BaseSchema):
     success: bool = Field(default=False, description="Luôn là False khi lỗi")
     error: ErrorDetail = Field(..., description="Thông tin chi tiết lỗi")
 
-
+# Kế thừa BaseModel để Pydantic tự kiểm tra ràng buộc trong Field (ge, le) và áp giá trị mặc định
 class PaginationParams(BaseModel):
     """Dependency query parameters cho phân trang dữ liệu."""
 
@@ -54,7 +54,7 @@ class PaginationParams(BaseModel):
         """
         return (self.page - 1) * self.page_size
 
-
+# BaseSchema: dùng cấu hình chung của schema dự án; Generic[T]: T là kiểu của từng phần tử trong items
 class PaginatedData(BaseSchema, Generic[T]):
     """Dữ liệu phân trang đi kèm metadata."""
 
