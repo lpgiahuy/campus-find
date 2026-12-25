@@ -9,7 +9,8 @@ from app.modules.claims.schemas import ClaimScope
 from app.shared.enums import ClaimStatus, SortOrder
 from app.shared.repository import BaseRepository
 
-CANCELLABLE = (ClaimStatus.PENDING, ClaimStatus.UNDER_REVIEW, ClaimStatus.APPROVED)
+WAITING = (ClaimStatus.PENDING, ClaimStatus.UNDER_REVIEW)
+CANCELLABLE = (*WAITING, ClaimStatus.APPROVED)
 
 
 @dataclass
@@ -113,12 +114,12 @@ class ClaimRepository(BaseRepository[Claim]):
         page = stmt.order_by(created, Claim.id).offset(offset).limit(limit)
         return list((await self._db.execute(page)).scalars().all()), total
 
-    async def has_other_approved(self, found_id: UUID, exclude_id: UUID) -> bool:
+    async def has_other_approved(self, found_id: UUID, exclude_id: UUID | None = None) -> bool:
         """Kiểm tra tin nhặt đã có claim khác ở trạng thái APPROVED chưa.
 
         Input:
             found_id (UUID): ID tin nhặt.
-            exclude_id (UUID): ID claim đang xét (bỏ qua).
+            exclude_id (UUID | None): ID claim đang xét (bỏ qua); None thì xét mọi claim.
         Output:
             bool: True nếu đã có claim khác được duyệt.
         """
@@ -126,7 +127,7 @@ class ClaimRepository(BaseRepository[Claim]):
             select(Claim.id)
             .where(
                 Claim.found_report_id == found_id,
-                Claim.id != exclude_id,
+                Claim.id != exclude_id,  # None thành IS NOT NULL: không bỏ qua claim nào
                 Claim.status == ClaimStatus.APPROVED,
             )
             .exists()
@@ -157,6 +158,21 @@ class ClaimRepository(BaseRepository[Claim]):
                 reviewed_by=admin_id,
                 review_note="Vật đã được bàn giao cho yêu cầu khác",
             )
+            .execution_options(synchronize_session="fetch")
+        )
+
+    async def cancel_waiting(self, found_id: UUID) -> None:
+        """Hủy các claim đang chờ duyệt của tin nhặt vừa bị đóng.
+
+        Input:
+            found_id (UUID): ID tin nhặt.
+        Output:
+            None.
+        """
+        await self._db.execute(
+            update(Claim)
+            .where(Claim.found_report_id == found_id, Claim.status.in_(WAITING))
+            .values(status=ClaimStatus.CANCELLED, review_note="Tin nhặt đã được đóng")
             .execution_options(synchronize_session="fetch")
         )
 

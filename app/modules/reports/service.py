@@ -13,6 +13,7 @@ from app.core.exceptions import (
 )
 from app.db.models import FoundReport, LostReport, User
 from app.modules.catalog.repository import CategoryRepository, LocationRepository
+from app.modules.claims.repository import ClaimRepository
 from app.modules.reports.repository import (
     FoundReportRepository,
     LostReportRepository,
@@ -216,15 +217,25 @@ class ReportService(BaseService, ABC):
         Raises:
             NotFoundError: Tin không tồn tại.
             ForbiddenError: Không phải chủ tin hoặc ADMIN.
-            ConflictError: Tin không còn OPEN.
+            ConflictError: Tin không còn OPEN, hoặc tin nhặt đang có claim đã duyệt.
         """
         report = await self.get(report_id, for_update=True)
         if not is_owner_or_admin(user, report):
             raise ForbiddenError()
         self.ensure_open(report)
+        await self._before_close(report)
         report.status = self._status_enum.CLOSED
         await self._save(report)
         return report
+
+    async def _before_close(self, report: Report) -> None:
+        """Xử lý riêng của loại tin trước khi đóng; mặc định không làm gì.
+
+        Input:
+            report (Report): Tin sắp đóng (đã khóa).
+        Output:
+            None.
+        """
 
     @staticmethod
     def __new_value_if_changed(
@@ -366,3 +377,30 @@ class FoundReportService(ReportService):
             str: Nhãn hiển thị.
         """
         return "Tin nhặt được đồ"
+
+    def __init__(self, db: AsyncSession):
+        """Khởi tạo service tin nhặt, thêm repository claim để xử lý claim khi đóng tin.
+
+        Input:
+            db (AsyncSession): Session DB của request.
+        Output:
+            None.
+        """
+        super().__init__(db)
+        self._claims = ClaimRepository(db)
+
+    async def _before_close(self, report: FoundReport) -> None:
+        """Không cho đóng khi có claim đã duyệt; hủy các claim đang chờ để không bị kẹt.
+
+        Input:
+            report (FoundReport): Tin nhặt sắp đóng (đã khóa, nên không thể duyệt claim cùng lúc).
+        Output:
+            None.
+        Raises:
+            ConflictError: Tin đang có claim đã duyệt.
+        """
+        if await self._claims.has_other_approved(report.id):
+            raise ConflictError(
+                "Tin đang có yêu cầu nhận đã được duyệt, hãy gỡ yêu cầu đó trước khi đóng"
+            )
+        await self._claims.cancel_waiting(report.id)
