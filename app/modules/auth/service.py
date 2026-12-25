@@ -1,9 +1,8 @@
 """Auth Business Logic Service."""
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
-from app.core.exceptions import ConflictError, ForbiddenError, UnauthorizedError
+from app.core.exceptions import ForbiddenError, UnauthorizedError
 from app.core.security import (
     DUMMY_PASSWORD_HASH,
     create_access_token,
@@ -15,6 +14,7 @@ from app.modules.auth.schemas import LoginRequest, RegisterRequest, TokenData
 from app.modules.users.repository import UserRepository
 from app.shared.enums import UserRole
 from app.shared.service import BaseService
+from app.shared.utils import handle_unique_violation
 
 
 class AuthService(BaseService):
@@ -49,14 +49,9 @@ class AuthService(BaseService):
             contact_phone=data.contact_phone,
             role=UserRole.USER.value,
         )
-        try:
+        # Bảng users chỉ có id (DB tự sinh) và lower(email) là UNIQUE, nên vi phạm luôn là trùng email.
+        async with handle_unique_violation("Email đã được sử dụng"):
             await self._users.create(user)
-        except IntegrityError as exc:
-            # 23505 = unique_violation. Bảng users chỉ có id (DB tự sinh) và lower(email) là
-            # UNIQUE, nên lỗi này luôn là trùng email — kể cả khi 2 request đến cùng lúc.
-            if getattr(exc.orig, "sqlstate", None) == "23505":
-                raise ConflictError("Email đã được sử dụng") from exc
-            raise
         await self._db.refresh(user)  # lấy các giá trị DB tự sinh (created_at, is_active...)
         return user
 
