@@ -33,6 +33,8 @@ class CatalogItemService(BaseService, ABC, Generic[ModelType]):
             None.
         """
         super().__init__(db)
+        # Lớp con chọn repository, VD: CategoryService -> CategoryRepository(db)
+        # _items.model được gán sẵn trong __init__ của BaseRepository, VD: CategoryRepository -> model = Category
         self._items = self._create_repository(db)
 
     @abstractmethod
@@ -113,9 +115,13 @@ class CatalogItemService(BaseService, ABC, Generic[ModelType]):
         Raises:
             ConflictError: Tên đã tồn tại (không phân biệt hoa thường).
         """
+        # model là Category hoặc Location, tùy service con đang chạy
+        # VD: Category(name="Ví", description="Ví da, ví vải"); lúc này chưa lưu xuống DB
         item = self._items.model(name=data.name, description=data.description)
+        # Lưu xuống DB; nếu trùng tên thì báo lỗi 409 "Tên danh mục đã tồn tại trong hệ thống"
         async with handle_unique_violation(self.__duplicate_message):
             await self._items.create(item)
+        # Đọc lại từ DB để có đủ các giá trị DB tự đặt, VD: id, is_active = true
         await self._db.refresh(item)
         return item
 
@@ -169,11 +175,15 @@ class CatalogItemService(BaseService, ABC, Generic[ModelType]):
         try:
             await self._items.delete(item)
         except IntegrityError as exc:
-            if getattr(exc.orig, "sqlstate", None) == "23503":
+            # Còn bảng khác đang dùng. VD: xóa "Ví" khi còn tin báo mất chọn danh mục "Ví"
+            # Mã lỗi: PostgreSQL 17 trở xuống là 23503, từ PostgreSQL 18 là 23001
+            # exc.orig = lỗi gốc từ PostgreSQL; getattr(..., None): không có sqlstate thì trả None, không báo lỗi
+            if getattr(exc.orig, "sqlstate", None) in ("23503", "23001"):
                 raise ConflictError(
                     f"{self.get_label()} đang được sử dụng trong các tin báo thất lạc, không thể xóa vĩnh viễn. "
                     "Vui lòng chuyển trạng thái sang ngưng hoạt động (is_active=False)."
                 ) from exc
+            # Lỗi khác: ném lại nguyên vẹn
             raise
 
     async def __save_unique(self, item: ModelType) -> ModelType:
