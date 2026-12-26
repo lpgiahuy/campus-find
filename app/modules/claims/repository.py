@@ -2,15 +2,15 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import func, or_, select, update
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import Select, func, or_, select, update
 
 from app.db.models import Claim, ClaimEvidence, FoundReport, User
 from app.modules.claims.schemas import ClaimScope
 from app.shared.enums import ClaimStatus, SortOrder
 from app.shared.repository import BaseRepository
 
-CANCELLABLE = (ClaimStatus.PENDING, ClaimStatus.UNDER_REVIEW, ClaimStatus.APPROVED)
+WAITING = (ClaimStatus.PENDING, ClaimStatus.UNDER_REVIEW)
+CANCELLABLE = (*WAITING, ClaimStatus.APPROVED)
 
 
 @dataclass
@@ -29,34 +29,28 @@ class ClaimRepository(BaseRepository[Claim]):
     """Repository truy cập bảng claims và claim_evidence: khóa dòng, lọc danh sách,
     hủy hàng loạt và nạp dữ liệu liên quan theo lô (tránh N+1).
     """
-    def __init__(self, db: AsyncSession):
-        """Khởi tạo repository cho model Claim.
+
+    def _get_model(self) -> type[Claim]:
+        """Repository quản lý model Claim.
 
         Input:
-            db (AsyncSession): Session DB.
+            Không có.
         Output:
-            None.
+            type[Claim]: Lớp model.
         """
-        super().__init__(db, Claim)
+        return Claim
 
-    async def get_for_update(self, claim_id: UUID) -> Claim | None:
-        """Đọc claim và khóa dòng (SELECT ... FOR UPDATE) tới hết transaction.
+    def _lock_statement(self, entity_id: UUID) -> Select:
+        """Khóa claim và đọc lại trạng thái mới nhất sau khi chờ khóa.
 
-        Giúp hai bên đồng ý/xác nhận cùng lúc không ghi đè nhau; đọc lại trạng thái mới
-        nhất sau khi chờ khóa.
+        Giúp hai bên đồng ý/xác nhận cùng lúc không ghi đè nhau.
 
         Input:
-            claim_id (UUID): ID claim.
+            entity_id (UUID): ID claim.
         Output:
-            Claim | None: Claim đã khóa, hoặc None nếu không tồn tại.
+            Select: Câu SELECT ... FOR NO KEY UPDATE.
         """
-        stmt = (
-            select(Claim)
-            .where(Claim.id == claim_id)
-            .with_for_update()
-            .execution_options(populate_existing=True)  # đọc lại trạng thái sau khi chờ khóa
-        )
-        return (await self.db.execute(stmt)).scalar_one_or_none()
+        return super()._lock_statement(entity_id).execution_options(populate_existing=True)
 
     async def get_report_ids(self, claim_id: UUID) -> tuple[UUID, UUID | None] | None:
         """Lấy ID tin nhặt và tin mất của claim mà không khóa dòng.
@@ -68,7 +62,7 @@ class ClaimRepository(BaseRepository[Claim]):
             nếu claim không tồn tại.
         """
         stmt = select(Claim.found_report_id, Claim.lost_report_id).where(Claim.id == claim_id)
-        row = (await self.db.execute(stmt)).one_or_none()
+        row = (await self._db.execute(stmt)).one_or_none()
         return None if row is None else (row[0], row[1])
 
     async def count_evidence(self, claim_id: UUID) -> int:
@@ -80,7 +74,7 @@ class ClaimRepository(BaseRepository[Claim]):
             int: Số bằng chứng hiện có.
         """
         stmt = select(func.count()).select_from(ClaimEvidence).where(ClaimEvidence.claim_id == claim_id)
-        return (await self.db.execute(stmt)).scalar_one()
+        return (await self._db.execute(stmt)).scalar_one()
 
     async def list_for(
         self,
@@ -114,18 +108,18 @@ class ClaimRepository(BaseRepository[Claim]):
             stmt = stmt.where(Claim.status == status)
 
         total = (
-            await self.db.execute(select(func.count()).select_from(stmt.subquery()))
+            await self._db.execute(select(func.count()).select_from(stmt.subquery()))
         ).scalar_one()
         created = Claim.created_at.desc() if order == SortOrder.DESC else Claim.created_at.asc()
         page = stmt.order_by(created, Claim.id).offset(offset).limit(limit)
-        return list((await self.db.execute(page)).scalars().all()), total
+        return list((await self._db.execute(page)).scalars().all()), total
 
-    async def has_other_approved(self, found_id: UUID, exclude_id: UUID) -> bool:
+    async def has_other_approved(self, found_id: UUID, exclude_id: UUID | None = None) -> bool:
         """Kiểm tra tin nhặt đã có claim khác ở trạng thái APPROVED chưa.
 
         Input:
             found_id (UUID): ID tin nhặt.
-            exclude_id (UUID): ID claim đang xét (bỏ qua).
+            exclude_id (UUID | None): ID claim đang xét (bỏ qua); None thì xét mọi claim.
         Output:
             bool: True nếu đã có claim khác được duyệt.
         """
@@ -133,12 +127,12 @@ class ClaimRepository(BaseRepository[Claim]):
             select(Claim.id)
             .where(
                 Claim.found_report_id == found_id,
-                Claim.id != exclude_id,
+                Claim.id != exclude_id,  # None thành IS NOT NULL: không bỏ qua claim nào
                 Claim.status == ClaimStatus.APPROVED,
             )
             .exists()
         )
-        return (await self.db.execute(stmt)).scalar_one()
+        return (await self._db.execute(stmt)).scalar_one()
 
     async def cancel_others(self, claim: Claim, admin_id: UUID) -> None:
         """Hủy các claim còn hiệu lực trên cùng tin nhặt hoặc cùng tin mất của claim vừa bàn giao.
@@ -152,7 +146,7 @@ class ClaimRepository(BaseRepository[Claim]):
         same_report = [Claim.found_report_id == claim.found_report_id]
         if claim.lost_report_id is not None:
             same_report.append(Claim.lost_report_id == claim.lost_report_id)
-        await self.db.execute(
+        await self._db.execute(
             update(Claim)
             .where(
                 Claim.id != claim.id,
@@ -167,6 +161,21 @@ class ClaimRepository(BaseRepository[Claim]):
             .execution_options(synchronize_session="fetch")
         )
 
+    async def cancel_waiting(self, found_id: UUID) -> None:
+        """Hủy các claim đang chờ duyệt của tin nhặt vừa bị đóng.
+
+        Input:
+            found_id (UUID): ID tin nhặt.
+        Output:
+            None.
+        """
+        await self._db.execute(
+            update(Claim)
+            .where(Claim.found_report_id == found_id, Claim.status.in_(WAITING))
+            .values(status=ClaimStatus.CANCELLED, review_note="Tin nhặt đã được đóng")
+            .execution_options(synchronize_session="fetch")
+        )
+
     async def load_details(self, claims: list[Claim]) -> list[ClaimDetail]:
         """Nạp tin nhặt, bằng chứng và hai người dùng cho cả trang claim bằng 3 câu query (không N+1).
 
@@ -177,32 +186,42 @@ class ClaimRepository(BaseRepository[Claim]):
         """
         if not claims:
             return []
+        # Query 1: lấy mọi tin nhặt của các claim, xếp thành dict tra theo ID. VD: {F1: tin ví, F2: tin balo}
         founds = {
+            # key: value -> key là ID, value là nguyên object tin nhặt; tra bằng founds[ID]
             f.id: f
             for f in (
-                await self.db.execute(
+                await self._db.execute(
                     select(FoundReport).where(
                         FoundReport.id.in_({c.found_report_id for c in claims})
                     )
                 )
+            # scalars(): mỗi dòng kết quả là (tin,) -> lấy thẳng tin ra, bỏ lớp bọc
             ).scalars()
         }
+        # Gom ID người gửi claim và người nhặt; dấu | gộp 2 tập, tự bỏ ID trùng
         user_ids = {c.claimant_id for c in claims} | {f.user_id for f in founds.values()}
+        # Query 2: lấy các user đó. VD: {U1: An, U2: Bình}
         users = {
             u.id: u
             for u in (
-                await self.db.execute(select(User).where(User.id.in_(user_ids)))
-            ).scalars()
+                await self._db.execute(select(User).where(User.id.in_(user_ids)))
+            ).scalars() # scalars(): mỗi dòng kết quả là (tin,) -> lấy thẳng tin ra, bỏ lớp bọc
         }
+        # Query 3: lấy bằng chứng, chia về từng claim; claim không có thì là []. VD: {C1: [bằng chứng 1, 2], C2: []}
         evidence: dict[UUID, list[ClaimEvidence]] = {c.id: [] for c in claims}
-        rows = await self.db.execute(
+        rows = await self._db.execute(
             select(ClaimEvidence)
             .where(ClaimEvidence.claim_id.in_(evidence))
             .order_by(ClaimEvidence.created_at, ClaimEvidence.id)
-            .execution_options(populate_existing=True)  # created_at vừa do DB đặt
+            # Object đã có trong bộ nhớ thì vẫn ghi đè bằng dữ liệu mới từ DB (mặc định là giữ bản cũ), tóm lại là đọc ra giá trị mới
+            # Cần vì bằng chứng vừa thêm chưa có created_at trong bộ nhớ, giờ đó do DB tự đặt
+            .execution_options(populate_existing=True)
         )
+        # Bỏ từng bằng chứng vào danh sách của claim nó thuộc về. VD: e1 của C1 -> {C1: [e1], C2: []}
         for e in rows.scalars():
             evidence[e.claim_id].append(e)
+        # Ghép lại: mỗi claim tra tin nhặt, 2 người dùng và bằng chứng của nó trong các dict trên
         return [
             ClaimDetail(
                 claim=c,

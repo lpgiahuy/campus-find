@@ -28,7 +28,7 @@ from app.db.models import Category, Location, User
 from app.db.session import get_db
 from app.main import app
 from app.modules.catalog.schemas import CategoryRead, LocationRead
-from app.modules.catalog.service import CatalogService
+from app.modules.catalog.service import CategoryService, LocationService
 from app.modules.users.schemas import UserRead
 from app.modules.users.service import UserService
 from app.shared.enums import UserRole
@@ -54,13 +54,12 @@ def assert_response_contract(
     return body
 
 
-class InMemoryCatalogService:
+class InMemoryCategoryService:
     def __init__(self):
         self.categories_db: dict[uuid.UUID, Category] = {}
-        self.locations_db: dict[uuid.UUID, Location] = {}
         self.associated_reports: set[uuid.UUID] = set()
 
-    async def create_category(self, data):
+    async def create(self, data):
         for c in self.categories_db.values():
             if c.name.lower() == data.name.lower():
                 raise ConflictError("Tên danh mục đã tồn tại trong hệ thống")
@@ -73,14 +72,14 @@ class InMemoryCatalogService:
         self.categories_db[cat.id] = cat
         return cat
 
-    async def get_category(self, category_id: uuid.UUID, is_admin: bool = False):
+    async def get(self, category_id: uuid.UUID, is_admin: bool = False):
         cat = self.categories_db.get(category_id)
         if not cat or (not cat.is_active and not is_admin):
             raise NotFoundError("Danh mục không tồn tại")
         return cat
 
-    async def update_category(self, category_id: uuid.UUID, data):
-        cat = await self.get_category(category_id, is_admin=True)
+    async def update(self, category_id: uuid.UUID, data):
+        cat = await self.get(category_id, is_admin=True)
         for cid, c in self.categories_db.items():
             if cid != category_id and c.name.lower() == data.name.lower():
                 raise ConflictError("Tên danh mục đã tồn tại trong hệ thống")
@@ -89,8 +88,8 @@ class InMemoryCatalogService:
         cat.is_active = data.is_active
         return cat
 
-    async def patch_category(self, category_id: uuid.UUID, data):
-        cat = await self.get_category(category_id, is_admin=True)
+    async def patch(self, category_id: uuid.UUID, data):
+        cat = await self.get(category_id, is_admin=True)
         dumped = data.model_dump(exclude_unset=True)
         if "name" in dumped:
             for cid, c in self.categories_db.items():
@@ -100,15 +99,15 @@ class InMemoryCatalogService:
             setattr(cat, field, value)
         return cat
 
-    async def delete_category(self, category_id: uuid.UUID):
-        await self.get_category(category_id, is_admin=True)
+    async def delete(self, category_id: uuid.UUID):
+        await self.get(category_id, is_admin=True)
         if category_id in self.associated_reports:
             raise ConflictError(
                 "Danh mục đang được sử dụng trong các tin báo thất lạc, không thể xóa vĩnh viễn."
             )
         del self.categories_db[category_id]
 
-    async def list_categories(self, offset=0, limit=20, keyword=None, is_active=None):
+    async def list_items(self, offset=0, limit=20, keyword=None, is_active=None):
         items = list(self.categories_db.values())
         if is_active is not None:
             items = [c for c in items if c.is_active == is_active]
@@ -123,7 +122,13 @@ class InMemoryCatalogService:
         total = len(items)
         return items[offset : offset + limit], total
 
-    async def create_location(self, data):
+
+class InMemoryLocationService:
+    def __init__(self):
+        self.locations_db: dict[uuid.UUID, Location] = {}
+        self.associated_reports: set[uuid.UUID] = set()
+
+    async def create(self, data):
         for loc in self.locations_db.values():
             if loc.name.lower() == data.name.lower():
                 raise ConflictError("Tên địa điểm đã tồn tại trong hệ thống")
@@ -136,14 +141,14 @@ class InMemoryCatalogService:
         self.locations_db[loc.id] = loc
         return loc
 
-    async def get_location(self, location_id: uuid.UUID, is_admin: bool = False):
+    async def get(self, location_id: uuid.UUID, is_admin: bool = False):
         loc = self.locations_db.get(location_id)
         if not loc or (not loc.is_active and not is_admin):
             raise NotFoundError("Địa điểm không tồn tại")
         return loc
 
-    async def update_location(self, location_id: uuid.UUID, data):
-        loc = await self.get_location(location_id, is_admin=True)
+    async def update(self, location_id: uuid.UUID, data):
+        loc = await self.get(location_id, is_admin=True)
         for lid, loc_item in self.locations_db.items():
             if lid != location_id and loc_item.name.lower() == data.name.lower():
                 raise ConflictError("Tên địa điểm đã tồn tại trong hệ thống")
@@ -152,8 +157,8 @@ class InMemoryCatalogService:
         loc.is_active = data.is_active
         return loc
 
-    async def patch_location(self, location_id: uuid.UUID, data):
-        loc = await self.get_location(location_id, is_admin=True)
+    async def patch(self, location_id: uuid.UUID, data):
+        loc = await self.get(location_id, is_admin=True)
         dumped = data.model_dump(exclude_unset=True)
         if "name" in dumped:
             for lid, loc_item in self.locations_db.items():
@@ -166,15 +171,15 @@ class InMemoryCatalogService:
             setattr(loc, field, value)
         return loc
 
-    async def delete_location(self, location_id: uuid.UUID):
-        await self.get_location(location_id, is_admin=True)
+    async def delete(self, location_id: uuid.UUID):
+        await self.get(location_id, is_admin=True)
         if location_id in self.associated_reports:
             raise ConflictError(
                 "Địa điểm đang được sử dụng trong các tin báo thất lạc, không thể xóa vĩnh viễn."
             )
         del self.locations_db[location_id]
 
-    async def list_locations(self, offset=0, limit=20, keyword=None, is_active=None):
+    async def list_items(self, offset=0, limit=20, keyword=None, is_active=None):
         items = list(self.locations_db.values())
         if is_active is not None:
             items = [loc for loc in items if loc.is_active == is_active]
@@ -246,8 +251,13 @@ class InMemoryUserService:
 
 
 @pytest.fixture
-def catalog_service():
-    return InMemoryCatalogService()
+def category_service():
+    return InMemoryCategoryService()
+
+
+@pytest.fixture
+def location_service():
+    return InMemoryLocationService()
 
 
 @pytest.fixture
@@ -256,7 +266,7 @@ def user_service():
 
 
 @pytest.fixture
-def api_test_context(catalog_service, user_service):
+def api_test_context(category_service, location_service, user_service):
     now = datetime.datetime.now(datetime.UTC)
     admin_user = User(
         id=uuid.uuid4(),
@@ -354,7 +364,8 @@ def api_test_context(catalog_service, user_service):
         return user
 
     app.dependency_overrides[get_db] = fake_get_db
-    app.dependency_overrides[get_service(CatalogService)] = lambda: catalog_service
+    app.dependency_overrides[get_service(CategoryService)] = lambda: category_service
+    app.dependency_overrides[get_service(LocationService)] = lambda: location_service
     app.dependency_overrides[get_service(UserService)] = lambda: user_service
     app.dependency_overrides[get_current_user] = fake_auth_dependency
     app.dependency_overrides[get_optional_current_user] = fake_optional_auth_dependency

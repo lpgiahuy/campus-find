@@ -1,5 +1,4 @@
 """Claims Business Logic Service."""
-from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +10,14 @@ from app.core.exceptions import (
     NotFoundError,
 )
 from app.db.models import Claim, ClaimEvidence, FoundReport, LostReport, User
+from app.modules.claims.actions import (
+    ConfirmHandoverAction,
+    ConsentAction,
+    DeclineConsentAction,
+    DisputeHandoverAction,
+    PartyAction,
+    RevokeHandoverAction,
+)
 from app.modules.claims.repository import ClaimDetail, ClaimRepository
 from app.modules.claims.schemas import (
     MAX_EVIDENCE,
@@ -25,7 +32,7 @@ from app.modules.claims.schemas import (
     EvidenceCreate,
     EvidenceRead,
 )
-from app.modules.reports.repository import ReportRepository
+from app.modules.reports.repository import FoundReportRepository, LostReportRepository
 from app.modules.reports.schemas import FoundReportPublic
 from app.shared.enums import (
     ClaimStatus,
@@ -62,9 +69,9 @@ class ClaimService(BaseService):
             None.
         """
         super().__init__(db)
-        self.claims = ClaimRepository(db)
-        self.founds = ReportRepository(db, FoundReport, "found_at")
-        self.losts = ReportRepository(db, LostReport, "lost_at")
+        self._claims = ClaimRepository(db)
+        self._founds = FoundReportRepository(db)
+        self._losts = LostReportRepository(db)
 
     async def create(self, data: ClaimCreate, user: User) -> ClaimPrivate:
         """Tạo yêu cầu nhận đồ cho một tin nhặt đang mở.
@@ -80,7 +87,7 @@ class ClaimService(BaseService):
             ConflictError: Tin không còn mở, hoặc đã gửi yêu cầu cho tin này.
         """
         # Khóa tin nhặt để không claim vào tin vừa được bàn giao / đóng.
-        found = await self.founds.get_for_update(data.found_report_id)
+        found = await self._founds.get_for_update(data.found_report_id)
         if found is None:
             raise NotFoundError("Tin nhặt được đồ không tồn tại")
         if found.user_id == user.id:
@@ -88,7 +95,7 @@ class ClaimService(BaseService):
         if found.status != FoundReportStatus.OPEN:
             raise ConflictError("Tin nhặt được đồ không còn mở")
         if data.lost_report_id is not None:
-            lost = await self.losts.get_by_id(data.lost_report_id)
+            lost = await self._losts.get_by_id(data.lost_report_id)
             if lost is None:
                 raise NotFoundError("Tin mất đồ không tồn tại")
             if lost.user_id != user.id:
@@ -104,10 +111,10 @@ class ClaimService(BaseService):
                 claimant_id=user.id,
                 reason=data.reason,
             )
-            await self.claims.create(claim)
-            self.db.add_all([self._evidence(claim.id, e) for e in data.evidence])
-            await self.db.flush()
-        return await self._read(claim, user)
+            await self._claims.create(claim)
+            self._db.add_all([self.__evidence(claim.id, e) for e in data.evidence])
+            await self._db.flush()
+        return await self.__read(claim, user)
 
     async def list(
         self,
@@ -134,11 +141,11 @@ class ClaimService(BaseService):
         """
         if scope == ClaimScope.ALL and user.role != UserRole.ADMIN:
             raise ForbiddenError("Chỉ ADMIN được xem toàn bộ yêu cầu")
-        claims, total = await self.claims.list_for(
+        claims, total = await self._claims.list_for(
             user.id, scope, status, offset, limit, order
         )
-        details = await self.claims.load_details(claims)
-        return [self._to_read(d, user) for d in details], total
+        details = await self._claims.load_details(claims)
+        return [self.__to_read(d, user) for d in details], total
 
     async def get(self, claim_id: UUID, user: User) -> ClaimRead:
         """Xem chi tiết một claim (chỉ người gửi, người nhặt hoặc ADMIN).
@@ -152,16 +159,16 @@ class ClaimService(BaseService):
             NotFoundError: Claim không tồn tại.
             ForbiddenError: Người xem không liên quan tới claim.
         """
-        claim = await self.claims.get_by_id(claim_id)
+        claim = await self._claims.get_by_id(claim_id)
         if claim is None:
             raise NotFoundError("Yêu cầu nhận không tồn tại")
-        [detail] = await self.claims.load_details([claim])
+        [detail] = await self._claims.load_details([claim])
         if user.role != UserRole.ADMIN and user.id not in (
             detail.claimant.id,
             detail.finder.id,
         ):
             raise ForbiddenError("Bạn không có quyền xem yêu cầu này")
-        return self._to_read(detail, user)
+        return self.__to_read(detail, user)
 
     async def add_evidence(
         self, claim_id: UUID, data: EvidenceCreate, user: User
@@ -179,11 +186,11 @@ class ClaimService(BaseService):
             ForbiddenError: Không phải người gửi yêu cầu.
             ConflictError: Sai trạng thái hoặc đã đủ MAX_EVIDENCE bằng chứng.
         """
-        claim = await self._lock_as_claimant(claim_id, user, ACTIVE)
-        if await self.claims.count_evidence(claim.id) >= MAX_EVIDENCE:
+        claim = await self.__lock_as_claimant(claim_id, user, ACTIVE)
+        if await self._claims.count_evidence(claim.id) >= MAX_EVIDENCE:
             raise ConflictError(f"Mỗi yêu cầu chỉ có tối đa {MAX_EVIDENCE} bằng chứng")
-        self.db.add(self._evidence(claim.id, data))
-        return await self._read(claim, user)
+        self._db.add(self.__evidence(claim.id, data))
+        return await self.__read(claim, user)
 
     async def withdraw(self, claim_id: UUID, user: User) -> ClaimPrivate:
         """Người gửi rút yêu cầu khi còn PENDING/UNDER_REVIEW.
@@ -198,9 +205,9 @@ class ClaimService(BaseService):
             ForbiddenError: Không phải người gửi yêu cầu.
             ConflictError: Sai trạng thái.
         """
-        claim = await self._lock_as_claimant(claim_id, user, ACTIVE)
+        claim = await self.__lock_as_claimant(claim_id, user, ACTIVE)
         claim.status = ClaimStatus.WITHDRAWN
-        return await self._read(claim, user)
+        return await self.__read(claim, user)
 
     async def consent(self, claim_id: UUID, user: User) -> ClaimRead:
         """Ghi nhận một bên đồng ý chia sẻ liên hệ; đủ hai bên thì đặt contact_shared_at.
@@ -218,19 +225,7 @@ class ClaimService(BaseService):
             ConflictError: Claim chưa được duyệt.
             BusinessLogicError: Người gọi chưa có số điện thoại.
         """
-        flag = f"{await self._party(claim_id, user)}_contact_consent"
-        claim = await self._lock(claim_id)  # đọc lại trạng thái mới nhất trên dòng đã khóa
-        self._ensure_status(claim, CONSENTABLE)
-        self._require_phone(user)
-
-        setattr(claim, flag, True)  # đã bật thì giữ nguyên, không lỗi
-        if (
-            claim.claimant_contact_consent
-            and claim.finder_contact_consent
-            and claim.contact_shared_at is None
-        ):
-            claim.contact_shared_at = datetime.now(UTC)
-        return await self._read(claim, user)
+        return await self.__run_party_action(ConsentAction(), claim_id, user)
 
     async def approve(self, claim_id: UUID, data: ClaimApprove, admin: User) -> ClaimPrivate:
         """ADMIN duyệt claim; mỗi tin nhặt chỉ có tối đa một claim APPROVED.
@@ -251,11 +246,11 @@ class ClaimService(BaseService):
             raise ConflictError("Tin mất đồ liên kết không còn mở")
         # Tin nhặt đang bị khóa nên hai ADMIN duyệt hai claim cùng lúc không cùng lọt qua đây;
         # index uq_claims_one_approved_per_found chặn nốt đường code không qua khóa này.
-        if await self.claims.has_other_approved(found.id, claim.id):
+        if await self._claims.has_other_approved(found.id, claim.id):
             raise ConflictError("Tin này đã có yêu cầu được duyệt — hãy từ chối yêu cầu đó trước")
         async with handle_unique_violation("Tin này đã có yêu cầu được duyệt"):
-            self._review(claim, ClaimStatus.APPROVED, data.review_note, admin)
-            return await self._read(claim, admin)
+            self.__review(claim, ClaimStatus.APPROVED, data.review_note, admin)
+            return await self.__read(claim, admin)
 
     async def reject(self, claim_id: UUID, data: ClaimReject, admin: User) -> ClaimPrivate:
         """ADMIN từ chối claim (kể cả claim đã APPROVED khi hẹn trả đồ không thành).
@@ -272,8 +267,8 @@ class ClaimService(BaseService):
             ConflictError: Sai trạng thái hoặc tin nhặt không còn mở.
         """
         claim, _, _ = await self.lock_for_decision(claim_id, admin, REJECTABLE)
-        self._review(claim, ClaimStatus.REJECTED, data.review_note, admin)
-        return await self._read(claim, admin)
+        self.__review(claim, ClaimStatus.REJECTED, data.review_note, admin)
+        return await self.__read(claim, admin)
 
     async def lock_for_decision(
         self, claim_id: UUID, admin: User, allowed: set[ClaimStatus]
@@ -294,15 +289,15 @@ class ClaimService(BaseService):
             ForbiddenError: ADMIN là một bên của claim.
             ConflictError: Claim sai trạng thái hoặc tin nhặt không còn mở.
         """
-        ids = await self.claims.get_report_ids(claim_id)
+        ids = await self._claims.get_report_ids(claim_id)
         if ids is None:
             raise NotFoundError("Yêu cầu nhận không tồn tại")
         found_id, lost_id = ids
-        found = await self.founds.get_for_update(found_id)
-        lost = await self.losts.get_for_update(lost_id) if lost_id else None
-        claim = await self._lock(claim_id)
-        self._forbid_party(claim, found, admin)
-        self._ensure_status(claim, allowed)
+        found = await self._founds.get_for_update(found_id)
+        lost = await self._losts.get_for_update(lost_id) if lost_id else None
+        claim = await self.__lock(claim_id)
+        self.__forbid_party(claim, found, admin)
+        self.__ensure_status(claim, allowed)
         if found.status != FoundReportStatus.OPEN:
             raise ConflictError("Tin nhặt được đồ không còn mở")
         return claim, found, lost
@@ -325,10 +320,10 @@ class ClaimService(BaseService):
         found.status = FoundReportStatus.RETURNED
         if lost is not None and lost.status == LostReportStatus.OPEN:  # CLOSED: chủ tin tự đóng
             lost.status = LostReportStatus.RESOLVED
-        await self.claims.cancel_others(claim, admin.id)
+        await self._claims.cancel_others(claim, admin.id)
 
     @staticmethod
-    def _forbid_party(claim: Claim, found: FoundReport, admin: User) -> None:
+    def __forbid_party(claim: Claim, found: FoundReport, admin: User) -> None:
         """Chặn ADMIN xử lý claim mà chính mình là một bên (xung đột lợi ích).
 
         Input:
@@ -344,7 +339,7 @@ class ClaimService(BaseService):
             raise ForbiddenError("ADMIN không được xử lý yêu cầu mà mình là một bên")
 
     @staticmethod
-    def _review(claim: Claim, status: ClaimStatus, note: str | None, admin: User) -> None:
+    def __review(claim: Claim, status: ClaimStatus, note: str | None, admin: User) -> None:
         """Ghi kết quả xét duyệt vào claim.
 
         Input:
@@ -372,13 +367,7 @@ class ClaimService(BaseService):
             ForbiddenError: Người gọi không phải một bên của claim.
             ConflictError: Claim chưa được duyệt hoặc liên hệ đã được chia sẻ.
         """
-        flag = f"{await self._party(claim_id, user)}_contact_consent"
-        claim = await self._lock(claim_id)
-        self._ensure_status(claim, CONSENTABLE)
-        if claim.contact_shared_at is not None:
-            raise ConflictError("Liên hệ đã được chia sẻ, không thể thu hồi đồng ý")
-        setattr(claim, flag, False)  # chưa đồng ý thì giữ nguyên, không lỗi
-        return await self._read(claim, user)
+        return await self.__run_party_action(DeclineConsentAction(), claim_id, user)
 
     async def confirm_handover(self, claim_id: UUID, user: User) -> ClaimRead:
         """Bên gọi xác nhận đã gặp và giao/nhận đúng đồ.
@@ -396,12 +385,7 @@ class ClaimService(BaseService):
             ForbiddenError: Người gọi không phải một bên của claim.
             ConflictError: Claim không ở trạng thái APPROVED.
         """
-        field = f"{await self._party(claim_id, user)}_handover_confirmed_at"
-        claim = await self._lock(claim_id)
-        self._ensure_status(claim, CONSENTABLE)
-        if getattr(claim, field) is None:  # đã xác nhận thì giữ nguyên thời điểm cũ
-            setattr(claim, field, datetime.now(UTC))
-        return await self._read(claim, user)
+        return await self.__run_party_action(ConfirmHandoverAction(), claim_id, user)
 
     async def revoke_handover(self, claim_id: UUID, user: User) -> ClaimRead:
         """Rút xác nhận giao nhận của chính mình; chỉ có tác dụng trước khi biên bản được lập.
@@ -416,11 +400,7 @@ class ClaimService(BaseService):
             ForbiddenError: Người gọi không phải một bên của claim.
             ConflictError: Claim không ở trạng thái APPROVED.
         """
-        field = f"{await self._party(claim_id, user)}_handover_confirmed_at"
-        claim = await self._lock(claim_id)
-        self._ensure_status(claim, CONSENTABLE)
-        setattr(claim, field, None)
-        return await self._read(claim, user)
+        return await self.__run_party_action(RevokeHandoverAction(), claim_id, user)
 
     async def dispute_handover(
         self, claim_id: UUID, data: HandoverDispute, user: User
@@ -441,15 +421,32 @@ class ClaimService(BaseService):
             ForbiddenError: Người gọi không phải một bên của claim.
             ConflictError: Claim không ở trạng thái APPROVED.
         """
-        await self._party(claim_id, user)
-        claim = await self._lock(claim_id)
-        self._ensure_status(claim, CONSENTABLE)
-        claim.status = ClaimStatus.CANCELLED
-        claim.handover_dispute_note = data.note
-        claim.handover_disputed_by = user.id
-        return await self._read(claim, user)
+        return await self.__run_party_action(DisputeHandoverAction(data.note), claim_id, user)
 
-    async def _party(self, claim_id: UUID, user: User) -> str:
+    async def __run_party_action(
+        self, action: PartyAction, claim_id: UUID, user: User
+    ) -> ClaimRead:
+        """Quy trình chung của mọi thao tác hai bên: xác định bên, khóa, kiểm tra trạng thái, áp dụng.
+
+        Input:
+            action (PartyAction): Thao tác cụ thể.
+            claim_id (UUID): ID claim.
+            user (User): Người gửi yêu cầu hoặc người nhặt.
+        Output:
+            ClaimPrivate | ClaimPublic: Claim sau khi cập nhật.
+        Raises:
+            NotFoundError: Claim không tồn tại.
+            ForbiddenError: Người gọi không phải một bên của claim.
+            ConflictError: Claim chưa được duyệt, hoặc action không áp dụng được.
+            BusinessLogicError: Điều kiện riêng của action không thỏa.
+        """
+        party = await self.__party(claim_id, user)
+        claim = await self.__lock(claim_id)  # đọc lại trạng thái mới nhất trên dòng đã khóa
+        self.__ensure_status(claim, CONSENTABLE)
+        action.apply(claim, party, user)
+        return await self.__read(claim, user)
+
+    async def __party(self, claim_id: UUID, user: User) -> str:
         """Xác định người gọi là bên nào của claim.
 
         Kiểm tra trước khi khóa để người ngoài không giữ được lock dòng claim.
@@ -464,8 +461,8 @@ class ClaimService(BaseService):
             NotFoundError: Claim không tồn tại.
             ForbiddenError: Người gọi không phải một trong hai bên.
         """
-        claim = await self._get(claim_id)
-        found = await self.founds.get_by_id(claim.found_report_id)
+        claim = await self.__get(claim_id)
+        found = await self._founds.get_by_id(claim.found_report_id)
         if user.id == claim.claimant_id:
             return "claimant"
         if user.id == found.user_id:
@@ -473,7 +470,7 @@ class ClaimService(BaseService):
         # kể cả ADMIN: chỉ hai bên được chia sẻ liên hệ / xác nhận giao nhận của mình
         raise ForbiddenError("Chỉ người gửi yêu cầu hoặc người nhặt được thực hiện thao tác này")
 
-    async def _get(self, claim_id: UUID) -> Claim:
+    async def __get(self, claim_id: UUID) -> Claim:
         """Lấy claim theo ID (không khóa).
 
         Input:
@@ -483,12 +480,12 @@ class ClaimService(BaseService):
         Raises:
             NotFoundError: Claim không tồn tại.
         """
-        claim = await self.claims.get_by_id(claim_id)
+        claim = await self._claims.get_by_id(claim_id)
         if claim is None:
             raise NotFoundError("Yêu cầu nhận không tồn tại")
         return claim
 
-    async def _lock(self, claim_id: UUID) -> Claim:
+    async def __lock(self, claim_id: UUID) -> Claim:
         """Lấy claim theo ID và khóa dòng tới hết transaction.
 
         Input:
@@ -498,12 +495,12 @@ class ClaimService(BaseService):
         Raises:
             NotFoundError: Claim không tồn tại.
         """
-        claim = await self.claims.get_for_update(claim_id)
+        claim = await self._claims.get_for_update(claim_id)
         if claim is None:
             raise NotFoundError("Yêu cầu nhận không tồn tại")
         return claim
 
-    async def _lock_as_claimant(
+    async def __lock_as_claimant(
         self, claim_id: UUID, user: User, allowed: set[ClaimStatus]
     ) -> Claim:
         """Kiểm tra người gọi là người gửi yêu cầu, rồi khóa claim và kiểm tra trạng thái.
@@ -519,14 +516,14 @@ class ClaimService(BaseService):
             ForbiddenError: Không phải người gửi yêu cầu.
             ConflictError: Claim sai trạng thái.
         """
-        if (await self._get(claim_id)).claimant_id != user.id:
+        if (await self.__get(claim_id)).claimant_id != user.id:
             raise ForbiddenError("Chỉ người gửi yêu cầu được thực hiện thao tác này")
-        claim = await self._lock(claim_id)
-        self._ensure_status(claim, allowed)
+        claim = await self.__lock(claim_id)
+        self.__ensure_status(claim, allowed)
         return claim
 
     @staticmethod
-    def _ensure_status(claim: Claim, allowed: set[ClaimStatus]) -> None:
+    def __ensure_status(claim: Claim, allowed: set[ClaimStatus]) -> None:
         """Kiểm tra claim đang ở một trong các trạng thái cho phép.
 
         Input:
@@ -543,23 +540,7 @@ class ClaimService(BaseService):
             )
 
     @staticmethod
-    def _require_phone(user: User) -> None:
-        """Bắt buộc người dùng đã có số điện thoại trước khi đồng ý chia sẻ liên hệ.
-
-        Input:
-            user (User): Người dùng đang thao tác.
-        Output:
-            None.
-        Raises:
-            BusinessLogicError: Người dùng chưa có số điện thoại.
-        """
-        if not user.contact_phone:
-            raise BusinessLogicError(
-                "Hãy cập nhật số điện thoại trong hồ sơ trước khi đồng ý chia sẻ liên hệ"
-            )
-
-    @staticmethod
-    def _evidence(claim_id: UUID, data: EvidenceCreate) -> ClaimEvidence:
+    def __evidence(claim_id: UUID, data: EvidenceCreate) -> ClaimEvidence:
         """Tạo đối tượng ClaimEvidence từ dữ liệu bằng chứng.
 
         Input:
@@ -574,7 +555,7 @@ class ClaimService(BaseService):
             file_reference=data.file_reference,
         )
 
-    async def _read(self, claim: Claim, user: User) -> ClaimRead:
+    async def __read(self, claim: Claim, user: User) -> ClaimRead:
         """Flush thay đổi, đọc lại giá trị DB đặt (created_at, updated_at) rồi dựng response.
 
         Input:
@@ -583,13 +564,16 @@ class ClaimService(BaseService):
         Output:
             ClaimPrivate | ClaimPublic: Response theo quyền người xem.
         """
-        await self.db.flush()
-        await self.db.refresh(claim)
-        [detail] = await self.claims.load_details([claim])
-        return self._to_read(detail, user)
+        await self._save(claim)
+        # load_details nhận danh sách nên bọc [claim]; kết quả có đúng 1 ClaimDetail, VD:
+        # ClaimDetail(claim=Claim(status=PENDING, reason="trong ví có thẻ SV tên An"),
+        #             found=FoundReport(item_name="Ví da đen"), claimant=User(user1),
+        #             finder=User(user2), evidence=[ClaimEvidence(...), ...])
+        [detail] = await self._claims.load_details([claim])
+        return self.__to_read(detail, user)
 
     @staticmethod
-    def _to_read(d: ClaimDetail, viewer: User) -> ClaimRead:
+    def __to_read(d: ClaimDetail, viewer: User) -> ClaimRead:
         """Dựng response claim theo quyền người xem.
 
         Finder (không phải ADMIN) nhận ClaimPublic; người gửi và ADMIN nhận ClaimPrivate.
@@ -606,6 +590,7 @@ class ClaimService(BaseService):
         is_admin = viewer.role == UserRole.ADMIN
         is_finder = viewer.id == d.finder.id
 
+        # Chỉ hiện liên hệ khi cả 2 bên đồng ý và claim APPROVED/COMPLETED; ADMIN không thấy
         contact = None
         if (
             not is_admin
@@ -613,16 +598,24 @@ class ClaimService(BaseService):
             and claim.finder_contact_consent
             and claim.status in CONTACT_VISIBLE
         ):
+            # Lấy liên hệ của bên kia: người nhặt xem -> người gửi claim, người gửi xem -> người nhặt
             other = d.claimant if is_finder else d.finder
             if other.contact_phone:
                 contact = ContactInfo(
                     full_name=other.full_name, contact_phone=other.contact_phone
                 )
 
+        # Tạo bản công khai rồi điền contact, làm 2 bước vì bảng claims không có cột contact:
+        # 1) model_validate(claim): đọc thuộc tính của object claim (SQLAlchemy) thành ClaimPublic, lúc này contact = None theo giá trị mặc định của schema
+        # 2) model_copy(update=...): tạo bản sao của ClaimPublic đó, thay contact bằng giá trị vừa tính; bản sao không chạy validate lại nên contact phải đúng kiểu ContactInfo | None
         public = ClaimPublic.model_validate(claim).model_copy(update={"contact": contact})
+        # Người nhặt chỉ nhận ClaimPublic (bản rút gọn), không thấy lý do và bằng chứng.
+        # VD claim ghi "trong ví có thẻ SV tên An": người nhặt không thấy câu này, còn ADMIN được thấy để đối chiếu với private_identifiers của tin nhặt rồi mới duyệt
         if is_finder and not is_admin:
             return public
+        # Người gửi claim và ADMIN: chép hết bản công khai, thêm các trường riêng tư
         return ClaimPrivate(
+            # Đổi public thành dict rồi rải ra thành tham số: id=..., status=..., contact=...
             **public.model_dump(),
             lost_report_id=claim.lost_report_id,
             reason=claim.reason,

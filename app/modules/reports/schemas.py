@@ -14,26 +14,10 @@ from pydantic import (
 
 from app.shared.enums import FoundReportStatus, LostReportStatus
 from app.shared.schemas import BaseSchema
-from app.shared.utils import normalize_vietnamese_text
+from app.shared.utils import normalize_vietnamese_text, reject_null
 
-NULL_NOT_ALLOWED = "Trường bắt buộc, không được để null"
 # Đồng hồ máy client có thể chạy nhanh hơn server; chọn "vừa xong" không nên bị 422.
 CLOCK_SKEW = timedelta(minutes=5)
-
-
-def _not_null(v):
-    """Validator chặn giá trị null cho trường bắt buộc (dùng khi sửa tin).
-
-    Input:
-        v: Giá trị đầu vào.
-    Output:
-        Giá trị v nguyên vẹn nếu khác None.
-    Raises:
-        ValueError: v là None.
-    """
-    if v is None:
-        raise ValueError(NULL_NOT_ALLOWED)
-    return v
 
 
 def _not_in_future(v: datetime) -> datetime:
@@ -53,7 +37,7 @@ def _not_in_future(v: datetime) -> datetime:
 
 # Thời điểm mất / nhặt: có múi giờ, không ở tương lai. Gửi null khi sửa → 422.
 PastDatetime = Annotated[
-    AwareDatetime, BeforeValidator(_not_null), AfterValidator(_not_in_future)
+    AwareDatetime, BeforeValidator(reject_null), AfterValidator(_not_in_future)
 ]
 
 
@@ -75,25 +59,11 @@ class _ReportWrite(BaseSchema):
         Raises:
             ValueError: v là None.
         """
-        if v is None:
-            raise ValueError(NULL_NOT_ALLOWED)
-        return normalize_vietnamese_text(v)
+        return normalize_vietnamese_text(reject_null(v))
 
-    @field_validator("category_id", "location_id", check_fields=False)
-    @classmethod
-    def ids_not_null(cls, v: UUID | None) -> UUID:
-        """Chặn null cho category_id và location_id.
-
-        Input:
-            v (UUID | None): ID danh mục hoặc địa điểm.
-        Output:
-            UUID: Chính v nếu khác None.
-        Raises:
-            ValueError: v là None.
-        """
-        if v is None:
-            raise ValueError(NULL_NOT_ALLOWED)
-        return v
+    _ids_not_null = field_validator("category_id", "location_id", check_fields=False)(
+        reject_null
+    )
 
     @field_validator("location_detail", check_fields=False)
     @classmethod

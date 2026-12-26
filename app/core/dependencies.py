@@ -13,14 +13,21 @@ from app.db.models import User
 from app.db.session import get_db
 from app.modules.users.repository import UserRepository
 from app.shared.enums import UserRole
-from app.shared.schemas import PaginationParams
+from app.shared.schemas import MAX_PAGE, PaginationParams
 
 T = TypeVar("T")
 
 # auto_error=False: tự ném UnauthorizedError để lỗi 401 đúng chuẩn ApiErrorResponse.
 bearer_scheme = HTTPBearer(auto_error=False)
 
+# scope="function": get_db commit xong mới gửi response, nên commit lỗi sẽ trả 500 thay vì 2xx.
+# Luôn dùng chung alias này: khác scope thì FastAPI tạo session riêng trong cùng request.
+DbSession = Annotated[AsyncSession, Depends(get_db, scope="function")]
 
+
+# get_service(X) chỉ tạo và trả về hàm dependency, chưa khởi tạo X.
+# Khi có request: FastAPI chạy get_db (mở session) -> gọi _get_service(db) -> nhận X(db).
+# lru_cache: nhớ kết quả, gọi lại với cùng service thì trả về hàm cũ, không tạo hàm mới.
 @lru_cache
 def get_service(service_cls: type[T]) -> Callable[[AsyncSession], T]:
     """Factory tạo dependency khởi tạo Service và tự inject DB session.
@@ -34,7 +41,8 @@ def get_service(service_cls: type[T]) -> Callable[[AsyncSession], T]:
         (được cache theo service_cls).
     """
 
-    def _get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> T:
+    # FastAPI gọi hàm này ở MỖI request (không phải lúc server khởi động).
+    def _get_service(db: DbSession) -> T:
         """Dependency nội bộ khởi tạo service với session của request hiện tại.
 
         Input:
@@ -42,13 +50,18 @@ def get_service(service_cls: type[T]) -> Callable[[AsyncSession], T]:
         Output:
             T: Instance của service_cls.
         """
+        # FastAPI đã chạy get_db trước để có db, ở đây chỉ việc tạo service,
+        # ví dụ UserService(db), rồi FastAPI đưa nó vào tham số của hàm API
         return service_cls(db)
-
+    # Chỉ trả về hàm, chưa gọi: get_service(UserService) chưa tạo UserService nào.
+    # Route khai báo Depends(hàm này), nên mỗi khi có request FastAPI mới gọi nó để tạo UserService (ví dụ)/ hoặc các service khác.
     return _get_service
 
 
 def get_pagination(
-    page: int = Query(default=1, ge=1, description="Số thứ tự trang (bắt đầu từ 1)"),
+    page: int = Query(
+        default=1, ge=1, le=MAX_PAGE, description="Số thứ tự trang (bắt đầu từ 1)"
+    ),
     page_size: int = Query(
         default=20, ge=1, le=100, description="Số bản ghi mỗi trang (tối đa 100)"
     ),
@@ -56,7 +69,7 @@ def get_pagination(
     """Dependency đọc và validate tham số phân trang từ query string.
 
     Input:
-        page (int): Số thứ tự trang, bắt đầu từ 1.
+        page (int): Số thứ tự trang, từ 1 đến MAX_PAGE.
         page_size (int): Số bản ghi mỗi trang, từ 1 đến 100.
     Output:
         PaginationParams: Đối tượng chứa page, page_size và offset tương ứng.
@@ -65,10 +78,13 @@ def get_pagination(
 
 
 async def get_current_user(
+    # bearer_scheme: đọc token từ header "Authorization: Bearer abc123"
+    # HTTPAuthorizationCredentials: object chứa kết quả, gồm scheme="Bearer" và credentials="abc123" (token)
+    # Không gửi token thì là None
     credentials: Annotated[
         HTTPAuthorizationCredentials | None, Depends(bearer_scheme)
     ],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: DbSession,
 ) -> User:
     """Dependency bắt buộc đăng nhập: giải mã JWT và đọc lại user từ DB.
 
@@ -99,10 +115,13 @@ async def get_current_user(
 
 
 async def get_optional_current_user(
+    # bearer_scheme: đọc token từ header "Authorization: Bearer abc123"
+    # HTTPAuthorizationCredentials: object chứa kết quả, gồm scheme="Bearer" và credentials="abc123" (token)
+    # Không gửi token thì là None
     credentials: Annotated[
         HTTPAuthorizationCredentials | None, Depends(bearer_scheme)
     ],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: DbSession,
 ) -> User | None:
     """Dependency đăng nhập tùy chọn: trả về user nếu token hợp lệ, ngược lại trả về None.
 
@@ -115,12 +134,16 @@ async def get_optional_current_user(
         User | None: User đang hoạt động, hoặc None nếu không có/không hợp lệ token
         hoặc tài khoản bị khóa.
     """
+    # Không có token = khách, vẫn được xem API công khai nên không báo lỗi
     if credentials is None:
         return None
     try:
+        # Kiểm tra token thật và còn hạn, rồi lấy thông tin bên trong. VD: {"sub": "3f2a...", "role": "USER", ...}
         payload = decode_token(credentials.credentials)
+        # sub (subject) = ID user, được cất vào token lúc đăng nhập; đổi từ chuỗi về UUID để tìm trong DB
         user_id = UUID(payload["sub"])
     except Exception:
+        # Token giả hoặc hết hạn: cũng coi như khách
         return None
     user = await UserRepository(db).get_by_id(user_id)
     if user is None or not user.is_active:

@@ -402,26 +402,26 @@ async def test_list_rejects_status_of_other_type(as_user):
 
 def make_service(cls=LostReportService, report=None):
     service = cls(AsyncMock())
-    service.reports = AsyncMock()
-    service.reports.get_by_id.return_value = report
-    service.reports.get_for_update.return_value = report
-    service.categories = AsyncMock()
-    service.locations = AsyncMock()
+    service._reports = AsyncMock()
+    service._reports.get_by_id.return_value = report
+    service._reports.get_for_update.return_value = report
+    service._categories = AsyncMock()
+    service._locations = AsyncMock()
     return service
 
 
 async def test_service_list_defaults_to_open_unless_mine():
     service = make_service()
-    service.reports.list_reports.return_value = ([], 0)
+    service._reports.list_reports.return_value = ([], 0)
     user = make_user()
 
     await service.list(user)
-    assert service.reports.list_reports.call_args.kwargs["status"] == "OPEN"
-    assert service.reports.list_reports.call_args.kwargs["user_id"] is None
+    assert service._reports.list_reports.call_args.kwargs["status"] == "OPEN"
+    assert service._reports.list_reports.call_args.kwargs["user_id"] is None
 
     await service.list(user, mine=True)
-    assert service.reports.list_reports.call_args.kwargs["status"] is None
-    assert service.reports.list_reports.call_args.kwargs["user_id"] == user.id
+    assert service._reports.list_reports.call_args.kwargs["status"] is None
+    assert service._reports.list_reports.call_args.kwargs["user_id"] == user.id
 
     await service.list(None)  # khách xem tin OPEN
     with pytest.raises(UnauthorizedError):
@@ -430,16 +430,16 @@ async def test_service_list_defaults_to_open_unless_mine():
 
 async def test_service_create_rejects_inactive_category():
     service = make_service()
-    service.categories.get_by_id.return_value = Category(is_active=False)
+    service._categories.get_by_id.return_value = Category(is_active=False)
     with pytest.raises(BusinessLogicError):
         await service.create(LostReportCreate(**lost_body()), make_user())
-    service.reports.create.assert_not_called()
+    service._reports.create.assert_not_called()
 
 
 async def test_service_create_sets_owner_from_token():
     service = make_service()
-    service.categories.get_by_id.return_value = Category(is_active=True)
-    service.locations.get_by_id.return_value = Location(is_active=True)
+    service._categories.get_by_id.return_value = Category(is_active=True)
+    service._locations.get_by_id.return_value = Location(is_active=True)
     user = make_user()
     report = await service.create(LostReportCreate(**lost_body()), user)
     assert report.user_id == user.id
@@ -466,26 +466,26 @@ async def test_service_update_and_close_require_open():
 
 
 async def test_service_update_and_close_lock_row():
-    """Đọc tin bằng SELECT ... FOR UPDATE để không ghi đè trạng thái do bàn giao đặt."""
+    """Đọc tin bằng SELECT ... FOR NO KEY UPDATE để không ghi đè trạng thái do bàn giao đặt."""
     owner = make_user()
     service = make_service(report=make_lost(owner))
     await service.update(uuid.uuid4(), LostReportPatch(color="đen"), owner)
     await service.close(uuid.uuid4(), owner)
-    assert service.reports.get_for_update.await_count == 2
-    service.reports.get_by_id.assert_not_called()
+    assert service._reports.get_for_update.await_count == 2
+    service._reports.get_by_id.assert_not_called()
 
 
 async def test_service_update_keeps_unchanged_inactive_category():
     owner = make_user()
     report = make_lost(owner)
     service = make_service(report=report)
-    service.categories.get_by_id.return_value = Category(is_active=False)
+    service._categories.get_by_id.return_value = Category(is_active=False)
 
     # Gửi lại đúng danh mục cũ (đã ngừng dùng) → vẫn sửa được.
     patch = LostReportPatch(category_id=report.category_id, color="đen")
     updated = await service.update(report.id, patch, owner)
     assert updated.color == "đen"
-    service.categories.get_by_id.assert_not_called()
+    service._categories.get_by_id.assert_not_called()
 
     # Đổi sang danh mục mới đã ngừng dùng → 400.
     with pytest.raises(BusinessLogicError):

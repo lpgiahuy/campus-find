@@ -20,6 +20,7 @@ from app.shared.schemas import (
     PaginatedData,
     PaginatedResponse,
     PaginationParams,
+    SearchKeyword,
 )
 from app.shared.utils import calculate_total_pages
 
@@ -35,7 +36,7 @@ router = APIRouter(prefix="/users", tags=["Users"])
 async def list_users(
     pagination: Annotated[PaginationParams, Depends(get_pagination)],
     keyword: Annotated[
-        str | None, Query(description="Tìm kiếm theo tên, email hoặc SĐT")
+        SearchKeyword | None, Query(description="Tìm kiếm theo tên, email hoặc SĐT")
     ] = None,
     role: Annotated[UserRole | None, Query(description="Lọc theo vai trò")] = None,
     is_active: Annotated[
@@ -107,6 +108,7 @@ async def update_my_profile(
     summary="Xem chi tiết người dùng (Admin hoặc chính chủ)",
 )
 async def get_user_by_id(
+    # json_schema_extra: ghi thêm id mẫu để Swagger (/docs) điền sẵn, không ảnh hưởng lúc chạy
     id: Annotated[UUID, Path(json_schema_extra={"example": examples.USER1_ID})],
     current_user: Annotated[User, Depends(get_current_user)],
     service: Annotated[UserService, Depends(get_service(UserService))],

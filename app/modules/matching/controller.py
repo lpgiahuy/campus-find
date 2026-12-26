@@ -9,7 +9,6 @@ from app.core.dependencies import get_current_user, get_service
 from app.db.models import User
 from app.modules.matching.engine.fuzzy import detailed_fuzzy_match
 from app.modules.matching.engine.scorer import calculate_match_score
-from app.modules.matching.repository import Side
 from app.modules.matching.schemas import (
     FuzzyCheckRequest,
     FuzzySimilarityResult,
@@ -19,6 +18,7 @@ from app.modules.matching.schemas import (
     NotificationRead,
 )
 from app.modules.matching.service import MatchingService
+from app.modules.matching.sides import Side
 from app.shared import examples
 from app.shared.schemas import ApiResponse
 
