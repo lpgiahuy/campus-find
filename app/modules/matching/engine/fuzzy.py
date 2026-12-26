@@ -37,6 +37,9 @@ def levenshtein_similarity(s1: str, s2: str) -> float:
     """
     if not s1 or not s2:
         return 0.0
+    # ratio đổi số bước sửa (chỉ thêm/xoá, thay 1 ký tự = 2 bước) thành điểm 0-100:
+    #   (1 - số bước / tổng độ dài 2 chuỗi) * 100
+    # VD: "mèo" -> "mẹo": xoá "è", thêm "ẹ" = 2 bước -> (1 - 2/6) * 100 = 66.67
     return round(float(fuzz.ratio(s1, s2)), 2)
 
 
@@ -55,8 +58,12 @@ def token_similarity(s1: str, s2: str, mode: Literal["sort", "set"] = "sort") ->
     if not s1 or not s2:
         return 0.0
     if mode == "sort":
+        # Xếp các từ theo thứ tự cố định rồi tính ratio -> đảo từ vẫn khớp
+        # VD: "ví da đen" / "đen ví da" -> đều thành "da ví đen" -> 100
         score = fuzz.token_sort_ratio(s1, s2)
     elif mode == "set":
+        # Bỏ từ lặp, tách từ chung và từ riêng, lấy điểm cao nhất; một bên nằm trọn trong bên kia -> 100
+        # VD: "ví da" / "ví da đen" -> chung {ví, da}, chỉ dư "đen" -> 100
         score = fuzz.token_set_ratio(s1, s2)
     else:
         raise ValueError(f"Chế độ token similarity không hợp lệ: {mode!r}")
@@ -103,11 +110,15 @@ def composite_similarity(norm_a: str, norm_b: str) -> tuple[float, FuzzyScoreBre
     max_len = max(len(tokens_a), len(tokens_b))
     raw_ratio = min_len / max_len
 
+    # penalty = tỉ lệ điểm được giữ lại (1.0 = không phạt), số từ càng chênh thì càng nhỏ
     if min_len == 1 and max_len > 1:
+        # Bên ngắn chỉ có 1 từ (quá chung chung). VD: 1 từ / 4 từ -> căn bậc hai của 0.25 = 0.5
         penalty = raw_ratio**0.5
     else:
+        # Luôn giữ lại hơn 70%. VD: 2 từ / 3 từ -> 0.7 + 0.3 * 2/3 = 0.9
         penalty = 0.7 + 0.3 * raw_ratio
 
+    # Chỉ phạt token_set vì nó bỏ qua từ thừa. VD: "ví da" / "ví da đen" -> 100 * 0.9 = 90
     penalized_tset = tset * penalty
     final_score = max(lev, ts, penalized_tset)
 
@@ -132,9 +143,11 @@ def _resolve_alias_table(
     Raises:
         ValueError: Tên bảng không tồn tại.
     """
+    # Truyền tên bảng -> tra ra bảng thật. VD: " Color " -> "color" -> COLOR_ALIASES
     if isinstance(alias_table, str):
         clean_name = alias_table.strip().lower()
         if not clean_name:
+            # Tên rỗng coi như không dùng alias
             return None
         table = ALIAS_TABLES.get(clean_name)
         if table is None:
@@ -142,6 +155,7 @@ def _resolve_alias_table(
                 f"Bảng alias {alias_table!r} không tồn tại. Chọn 'item' hoặc 'color'."
             )
         return table
+    # Đã là bảng (dict) hoặc None -> trả lại nguyên
     return alias_table
 
 
@@ -160,6 +174,8 @@ def detailed_fuzzy_match(
         FuzzySimilarityResult: Điểm tổng hợp, hai chuỗi đã chuẩn hóa và chi tiết chỉ số.
     """
     table = _resolve_alias_table(alias_table)
+    # Có bảng: chuẩn hóa rồi thay từ đồng nghĩa. VD: "Cục sạc MacBook" -> "sac laptop"
+    # Không có bảng: chỉ chuẩn hóa. VD: "Cục sạc MacBook" -> "cuc sac macbook"
     norm_a = apply_aliases(text_a, table) if table else normalize(text_a)
     norm_b = apply_aliases(text_b, table) if table else normalize(text_b)
 

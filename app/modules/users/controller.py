@@ -108,6 +108,7 @@ async def update_my_profile(
     summary="Xem chi tiết người dùng (Admin hoặc chính chủ)",
 )
 async def get_user_by_id(
+    # json_schema_extra: ghi thêm id mẫu để Swagger (/docs) điền sẵn, không ảnh hưởng lúc chạy
     id: Annotated[UUID, Path(json_schema_extra={"example": examples.USER1_ID})],
     current_user: Annotated[User, Depends(get_current_user)],
     service: Annotated[UserService, Depends(get_service(UserService))],

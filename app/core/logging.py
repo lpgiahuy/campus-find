@@ -59,10 +59,15 @@ def setup_logging() -> None:
     Output:
         None.
     """
+    # Mức log thấp nhất được in: DEBUG in tất cả, INFO bỏ qua các dòng debug
     log_level = logging.DEBUG if settings.DEBUG else logging.INFO
 
+    # handler = nơi in log ra, ở đây là terminal (stdout)
     handler = logging.StreamHandler(sys.stdout)
+    # Mỗi dòng log đi qua bộ lọc che mật khẩu, token trước khi in
     handler.addFilter(SafeLogFilter())
+    # Mẫu của mỗi dòng: thời gian [mức] [nơi ghi]: nội dung
+    # VD: 2026-01-15 08:30:00 [INFO] [app.main]: Server đã chạy
     handler.setFormatter(
         logging.Formatter(
             fmt="%(asctime)s [%(levelname)s] [%(name)s]: %(message)s",
@@ -70,13 +75,19 @@ def setup_logging() -> None:
         )
     )
 
+    # getLogger() không ghi tên = lấy logger gốc (logger cha của mọi logger).
+    # File khác gọi logger.info(...) thì dòng log được chuyển lên logger gốc để in, nên chỉ cần cài đặt ở đây một lần, không phải cài ở từng file.
     root_logger = logging.getLogger()
     root_logger.setLevel(log_level)
+    # Xóa handler cũ rồi mới gắn, để một dòng log không bị in 2 lần
     root_logger.handlers.clear()
     root_logger.addHandler(handler)
 
-    # Giảm mức ồn của các thư viện thứ 3
+    # Thư viện cài thêm (uvicorn, sqlalchemy) cũng tự in log.
+    # Chọn mức cho từng cái để terminal không bị quá nhiều dòng.
+    # uvicorn.access: in mỗi request, VD: "GET /users 200"
     logging.getLogger("uvicorn.access").setLevel(logging.INFO)
+    # DEBUG bật: in các câu SQL; DEBUG tắt: chỉ in cảnh báo và lỗi
     logging.getLogger("sqlalchemy.engine").setLevel(
         logging.INFO if settings.DEBUG else logging.WARN
     )

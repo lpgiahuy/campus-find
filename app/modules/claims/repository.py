@@ -186,7 +186,9 @@ class ClaimRepository(BaseRepository[Claim]):
         """
         if not claims:
             return []
+        # Query 1: lấy mọi tin nhặt của các claim, xếp thành dict tra theo ID. VD: {F1: tin ví, F2: tin balo}
         founds = {
+            # key: value -> key là ID, value là nguyên object tin nhặt; tra bằng founds[ID]
             f.id: f
             for f in (
                 await self._db.execute(
@@ -194,24 +196,32 @@ class ClaimRepository(BaseRepository[Claim]):
                         FoundReport.id.in_({c.found_report_id for c in claims})
                     )
                 )
+            # scalars(): mỗi dòng kết quả là (tin,) -> lấy thẳng tin ra, bỏ lớp bọc
             ).scalars()
         }
+        # Gom ID người gửi claim và người nhặt; dấu | gộp 2 tập, tự bỏ ID trùng
         user_ids = {c.claimant_id for c in claims} | {f.user_id for f in founds.values()}
+        # Query 2: lấy các user đó. VD: {U1: An, U2: Bình}
         users = {
             u.id: u
             for u in (
                 await self._db.execute(select(User).where(User.id.in_(user_ids)))
-            ).scalars()
+            ).scalars() # scalars(): mỗi dòng kết quả là (tin,) -> lấy thẳng tin ra, bỏ lớp bọc
         }
+        # Query 3: lấy bằng chứng, chia về từng claim; claim không có thì là []. VD: {C1: [bằng chứng 1, 2], C2: []}
         evidence: dict[UUID, list[ClaimEvidence]] = {c.id: [] for c in claims}
         rows = await self._db.execute(
             select(ClaimEvidence)
             .where(ClaimEvidence.claim_id.in_(evidence))
             .order_by(ClaimEvidence.created_at, ClaimEvidence.id)
-            .execution_options(populate_existing=True)  # created_at vừa do DB đặt
+            # Object đã có trong bộ nhớ thì vẫn ghi đè bằng dữ liệu mới từ DB (mặc định là giữ bản cũ), tóm lại là đọc ra giá trị mới
+            # Cần vì bằng chứng vừa thêm chưa có created_at trong bộ nhớ, giờ đó do DB tự đặt
+            .execution_options(populate_existing=True)
         )
+        # Bỏ từng bằng chứng vào danh sách của claim nó thuộc về. VD: e1 của C1 -> {C1: [e1], C2: []}
         for e in rows.scalars():
             evidence[e.claim_id].append(e)
+        # Ghép lại: mỗi claim tra tin nhặt, 2 người dùng và bằng chứng của nó trong các dict trên
         return [
             ClaimDetail(
                 claim=c,

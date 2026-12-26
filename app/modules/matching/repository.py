@@ -180,21 +180,27 @@ class MatchingRepository(BaseRepository[Match]):
         Output:
             list[tuple[Match, LostReport | FoundReport]]: Các cặp (match, tin bên kia), điểm giảm dần.
         """
+        # cfg cho biết dùng bảng/cột nào. VD side = "lost": source = tin mất (của bạn), other = tin nhặt (bên kia)
         cfg = SIDES[side]
         stmt = (
             select(Match, cfg.other_model)
+            # Nối match với tin của bạn, rồi với tin bên kia
             .join(cfg.source_model, cfg.source_model.id == cfg.source_col)
             .join(cfg.other_model, cfg.other_model.id == cfg.other_col)
             .where(
+                # Tin của bạn, và cả 2 tin còn OPEN
                 cfg.source_model.user_id == user_id,
                 cfg.source_model.status == cfg.source_open,
                 cfg.other_model.status == cfg.other_open,
+                # Điểm từ 80, đã thông báo (notified có giờ) nhưng chưa xem (seen còn NULL)
                 Match.score >= THRESHOLD_HIGH,
                 cfg.notified_col.is_not(None),
                 cfg.seen_col.is_(None),
             )
             .order_by(Match.score.desc(), Match.id)
         )
+        # Chạy câu SQL, lấy hết các dòng, mỗi dòng thành 1 cặp (match, tin bên kia); không có thì trả []
+        # VD: [(Match(score=92), FoundReport("ví da đen")), (Match(score=85), FoundReport("tai nghe"))]
         return [(match, other) for match, other in (await self._db.execute(stmt)).all()]
 
     async def mark_read(self, side: Side, match_id: UUID, user_id: UUID) -> bool:
@@ -208,20 +214,27 @@ class MatchingRepository(BaseRepository[Match]):
             bool: True nếu tìm thấy thông báo hợp lệ ở phía này.
         """
         cfg = SIDES[side]
+        # Cột "đã xem" của phía này. VD side = "lost" -> matches.lost_seen_at
         seen = cfg.seen_col
         result = await self._db.execute(
             update(Match)
             .where(
+                # Đúng match này, đã thông báo cho phía này
                 Match.id == match_id,
                 cfg.notified_col.is_not(None),
+                # và tin ở phía này là của người dùng (ID tin nằm trong danh sách tin của người dùng)
                 cfg.source_col.in_(
                     select(cfg.source_model.id).where(
                         cfg.source_model.user_id == user_id
                     )
                 ),
             )
+            # coalesce lấy giá trị đầu tiên khác NULL: chưa xem -> ghi giờ hiện tại, xem rồi -> giữ giờ cũ
             .values({seen.key: func.coalesce(seen, func.now())})
+            # Trả về ID dòng vừa sửa, để biết có sửa được dòng nào không
             .returning(Match.id)
+            # Chỉ sửa trong DB, không cập nhật các object Match đang có trong bộ nhớ (hàm này không dùng tới)
             .execution_options(synchronize_session=False)
         )
+        # Có dòng được sửa -> True, không có -> False
         return result.first() is not None

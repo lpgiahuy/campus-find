@@ -387,6 +387,8 @@ class TimeScorer(BaseScorer):
         Output:
             ScoreResult: (điểm 0-100, lý do giải trình, chi tiết kỹ thuật).
         """
+        # Tin trong DB có lost_at / found_at; dữ liệu gửi thẳng vào API chấm điểm chỉ có timestamp
+        # Trường nào không có thì _extract_val trả None -> `or` lấy trường còn lại
         return self.compare(
             _extract_val(lost, "lost_at") or _extract_val(lost, "timestamp"),
             _extract_val(found, "found_at") or _extract_val(found, "timestamp"),
@@ -413,6 +415,8 @@ class TimeScorer(BaseScorer):
                 {"neutral": True},
             )
 
+        # Giờ thiếu múi giờ thì gắn UTC (VD: 09:00 -> 09:00+00:00), có rồi thì giữ nguyên
+        # Vì Python báo TypeError khi trừ giờ có múi giờ với giờ không có
         t_a = time_a.replace(tzinfo=UTC) if time_a.tzinfo is None else time_a
         t_b = time_b.replace(tzinfo=UTC) if time_b.tzinfo is None else time_b
         diff_sec = abs((t_b - t_a).total_seconds())
@@ -443,8 +447,11 @@ class MatchScorer:
         Output:
             None.
         """
+        # Các bộ chấm (NameScorer, ColorScorer...), chưa phải điểm; điểm chỉ có khi gọi calculate()
+        # tuple để không thêm/bớt tiêu chí được sau khi tạo
         self.__scorers = tuple(scorers)
 
+    # tuple[BaseScorer, ...] = tuple gồm bao nhiêu BaseScorer cũng được (không có ... thì đúng 1 phần tử)
     @property
     def scorers(self) -> tuple[BaseScorer, ...]:
         """Các tiêu chí đang dùng (chỉ đọc).
@@ -468,13 +475,25 @@ class MatchScorer:
         Output:
             MatchScoreResult: Tổng điểm, mức độ khớp, lý do, điểm thành phần và phiên bản thuật toán.
         """
+        # Mỗi bộ chấm chấm cặp tin 1 lần, giữ kèm kết quả. VD: (NameScorer, (90.0, lý do, chi tiết))
         results = [(scorer, scorer.score(lost, found)) for scorer in self.__scorers]
+        # Đổi thành dict tra theo tên tiêu chí. VD:
+        # {
+        #   "name":  ComponentScore(score=90.0, weight=0.35, weighted_score=31.5, reason="...", details={...}),
+        #   "color": ComponentScore(score=100.0, weight=0.15, weighted_score=15.0, reason="...", details={...}),
+        #   ... (category, location, time)
+        # }
         components = {
             scorer.key: scorer.to_component(result) for scorer, result in results
         }
 
+        # Cộng (điểm * trọng số) của từng tiêu chí; result[0] là điểm trong (điểm, lý do, chi tiết)
+        # VD: tên 90*0.35 + danh mục 0*0.25 + màu 100*0.15 + địa điểm 50*0.15 + thời gian 50*0.10
+        #   = 31.5 + 0 + 15 + 7.5 + 5 = 59.0
         total = round(sum(result[0] * scorer.weight for scorer, result in results), 2)
         level = get_match_level(total)
+        # Tên quá khác nhau (dưới 50) thì luôn là LOW dù tổng cao; total vẫn giữ nguyên
+        # VD: tên 40, còn lại đều 100 -> total 79 (đáng lẽ MEDIUM) -> LOW
         if components["name"].score < NAME_MIN_SCORE:
             level = MatchLevel.LOW
 
@@ -482,6 +501,7 @@ class MatchScorer:
             total_score=total,
             level=level,
             reasons=[comp.reason for comp in components.values()],
+            # ** tách dict thành từng tham số: (**{"name": a, "color": b}) = (name=a, color=b)
             breakdown=MatchScoreBreakdown(**components),
             algorithm_version=ALGORITHM_VERSION,
         )

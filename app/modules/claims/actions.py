@@ -88,8 +88,10 @@ class ConfirmHandoverAction(PartyAction):
         Output:
             None.
         """
+        # Ghép tên trường. VD: party = "finder" -> "finder_handover_confirmed_at"
         field = f"{party}_handover_confirmed_at"
-        if getattr(claim, field) is None:  # đã xác nhận thì giữ nguyên thời điểm cũ
+        # Chưa xác nhận (None) -> ghi giờ hiện tại; đã xác nhận rồi -> bỏ qua, giữ giờ cũ
+        if getattr(claim, field) is None:
             setattr(claim, field, datetime.now(UTC))
 
 

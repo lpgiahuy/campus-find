@@ -121,16 +121,21 @@ class MatchingService(BaseService):
             list[NotificationRead]: Thông báo sắp theo (thời điểm thông báo, điểm) giảm dần.
         """
         items = []
+        # Tìm 2 lượt: "lost" (tin mất của bạn), rồi "found" (tin nhặt của bạn)
         for side in SIDES:
+            # match: cặp tin đã ghép; other: tin của người bên kia
             for match, other in await self._matches.list_unread(side, user.id):
                 read = self.__to_read(side, match, other)
                 items.append(
                     NotificationRead(
+                        # Chép hết các trường của read (điểm, mức, tin bên kia...), rồi thêm 2 trường dưới
                         **dict(read),
                         side=side,
+                        # side = "lost" -> lấy match.lost_report_id (tin của bạn)
                         source_report_id=getattr(match, f"{side}_report_id"),
                     )
                 )
+        # Mới nhất trước; cùng thời điểm thì điểm cao trước
         return sorted(
             items, key=lambda item: (item.notified_at, item.score), reverse=True
         )
@@ -146,9 +151,12 @@ class MatchingService(BaseService):
         Raises:
             NotFoundError: Không có thông báo nào của người dùng với match này.
         """
+        # Chưa biết người dùng là bên mất hay bên nhặt trong match này nên thử lần lượt "lost", "found"
         for side in SIDES:
             if await self._matches.mark_read(side, match_id, user.id):
+                # mark_read trả True = đã đánh dấu xong -> dừng, không thử phía còn lại
                 return
+        # Cả 2 phía đều False: match không tồn tại, chưa thông báo, hoặc không phải của bạn -> lỗi 404
         raise NotFoundError("Thông báo không tồn tại")
 
     async def __read(
@@ -195,6 +203,7 @@ class MatchingService(BaseService):
         Output:
             MatchRead: Điểm, mức, breakdown, mốc thông báo/đã xem và dữ liệu công khai của tin bên kia.
         """
+        # Cột score trong DB là Decimal, đổi sang float. VD: Decimal("92.00") -> 92.0
         score = float(match.score)
         # Dòng đã lưu luôn có tên đạt ngưỡng scorer → suy level lại từ điểm là đúng.
         return MatchRead(
@@ -204,7 +213,9 @@ class MatchingService(BaseService):
             score_breakdown=match.score_breakdown,
             algorithm_version=match.algorithm_version,
             calculated_at=match.calculated_at,
+            # Lấy mốc giờ của phía người xem. VD side = "lost" -> match.lost_notified_at, match.lost_seen_at
             notified_at=getattr(match, f"{side}_notified_at"),
             seen_at=getattr(match, f"{side}_seen_at"),
+            # Chỉ lấy các trường công khai của tin bên kia, bỏ private_identifiers, storage_note...
             report=SIDES[side].other_schema.model_validate(other),
         )

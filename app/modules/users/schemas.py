@@ -30,6 +30,8 @@ class UserProfileUpdate(BaseSchema):
     full_name: str | None = Field(default=None, min_length=1, max_length=150)
     contact_phone: str | None = Field(default=None, max_length=25)
 
+    # Gửi full_name: null thì báo lỗi 422; không gửi thì giữ tên cũ (validator không chạy).
+    # Tương đương đặt @field_validator lên hàm reject_null có sẵn; "before": chạy trước khi kiểm tra kiểu.
     _not_null = field_validator("full_name", mode="before")(reject_null)
 
     @field_validator("full_name")

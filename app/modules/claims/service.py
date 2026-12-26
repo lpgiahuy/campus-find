@@ -565,6 +565,10 @@ class ClaimService(BaseService):
             ClaimPrivate | ClaimPublic: Response theo quyền người xem.
         """
         await self._save(claim)
+        # load_details nhận danh sách nên bọc [claim]; kết quả có đúng 1 ClaimDetail, VD:
+        # ClaimDetail(claim=Claim(status=PENDING, reason="trong ví có thẻ SV tên An"),
+        #             found=FoundReport(item_name="Ví da đen"), claimant=User(user1),
+        #             finder=User(user2), evidence=[ClaimEvidence(...), ...])
         [detail] = await self._claims.load_details([claim])
         return self.__to_read(detail, user)
 
@@ -586,6 +590,7 @@ class ClaimService(BaseService):
         is_admin = viewer.role == UserRole.ADMIN
         is_finder = viewer.id == d.finder.id
 
+        # Chỉ hiện liên hệ khi cả 2 bên đồng ý và claim APPROVED/COMPLETED; ADMIN không thấy
         contact = None
         if (
             not is_admin
@@ -593,16 +598,24 @@ class ClaimService(BaseService):
             and claim.finder_contact_consent
             and claim.status in CONTACT_VISIBLE
         ):
+            # Lấy liên hệ của bên kia: người nhặt xem -> người gửi claim, người gửi xem -> người nhặt
             other = d.claimant if is_finder else d.finder
             if other.contact_phone:
                 contact = ContactInfo(
                     full_name=other.full_name, contact_phone=other.contact_phone
                 )
 
+        # Tạo bản công khai rồi điền contact, làm 2 bước vì bảng claims không có cột contact:
+        # 1) model_validate(claim): đọc thuộc tính của object claim (SQLAlchemy) thành ClaimPublic, lúc này contact = None theo giá trị mặc định của schema
+        # 2) model_copy(update=...): tạo bản sao của ClaimPublic đó, thay contact bằng giá trị vừa tính; bản sao không chạy validate lại nên contact phải đúng kiểu ContactInfo | None
         public = ClaimPublic.model_validate(claim).model_copy(update={"contact": contact})
+        # Người nhặt chỉ nhận ClaimPublic (bản rút gọn), không thấy lý do và bằng chứng.
+        # VD claim ghi "trong ví có thẻ SV tên An": người nhặt không thấy câu này, còn ADMIN được thấy để đối chiếu với private_identifiers của tin nhặt rồi mới duyệt
         if is_finder and not is_admin:
             return public
+        # Người gửi claim và ADMIN: chép hết bản công khai, thêm các trường riêng tư
         return ClaimPrivate(
+            # Đổi public thành dict rồi rải ra thành tham số: id=..., status=..., contact=...
             **public.model_dump(),
             lost_report_id=claim.lost_report_id,
             reason=claim.reason,

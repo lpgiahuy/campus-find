@@ -27,6 +27,7 @@ DbSession = Annotated[AsyncSession, Depends(get_db, scope="function")]
 
 # get_service(X) chỉ tạo và trả về hàm dependency, chưa khởi tạo X.
 # Khi có request: FastAPI chạy get_db (mở session) -> gọi _get_service(db) -> nhận X(db).
+# lru_cache: nhớ kết quả, gọi lại với cùng service thì trả về hàm cũ, không tạo hàm mới.
 @lru_cache
 def get_service(service_cls: type[T]) -> Callable[[AsyncSession], T]:
     """Factory tạo dependency khởi tạo Service và tự inject DB session.
@@ -77,6 +78,9 @@ def get_pagination(
 
 
 async def get_current_user(
+    # bearer_scheme: đọc token từ header "Authorization: Bearer abc123"
+    # HTTPAuthorizationCredentials: object chứa kết quả, gồm scheme="Bearer" và credentials="abc123" (token)
+    # Không gửi token thì là None
     credentials: Annotated[
         HTTPAuthorizationCredentials | None, Depends(bearer_scheme)
     ],
@@ -111,6 +115,9 @@ async def get_current_user(
 
 
 async def get_optional_current_user(
+    # bearer_scheme: đọc token từ header "Authorization: Bearer abc123"
+    # HTTPAuthorizationCredentials: object chứa kết quả, gồm scheme="Bearer" và credentials="abc123" (token)
+    # Không gửi token thì là None
     credentials: Annotated[
         HTTPAuthorizationCredentials | None, Depends(bearer_scheme)
     ],
@@ -127,12 +134,16 @@ async def get_optional_current_user(
         User | None: User đang hoạt động, hoặc None nếu không có/không hợp lệ token
         hoặc tài khoản bị khóa.
     """
+    # Không có token = khách, vẫn được xem API công khai nên không báo lỗi
     if credentials is None:
         return None
     try:
+        # Kiểm tra token thật và còn hạn, rồi lấy thông tin bên trong. VD: {"sub": "3f2a...", "role": "USER", ...}
         payload = decode_token(credentials.credentials)
+        # sub (subject) = ID user, được cất vào token lúc đăng nhập; đổi từ chuỗi về UUID để tìm trong DB
         user_id = UUID(payload["sub"])
     except Exception:
+        # Token giả hoặc hết hạn: cũng coi như khách
         return None
     user = await UserRepository(db).get_by_id(user_id)
     if user is None or not user.is_active:

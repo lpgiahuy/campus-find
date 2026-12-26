@@ -186,6 +186,7 @@ class AdminService(BaseService):
             stmt.order_by(ordered, model.id).offset(pagination.offset).limit(pagination.page_size)
         )
         return PaginatedData(
+            # chưa scalars(): mỗi người nằm trong một hộp ( ,) [ (An,), (Bình,), (Chi,) ] , # có scalars():  lấy người ra khỏi hộp [ An, Bình, Chi ]  
             items=[schema.model_validate(r) for r in rows.scalars()],
             total=total,
             page=pagination.page,
